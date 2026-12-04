@@ -258,7 +258,10 @@ The authenticated method catalog is generated from the pinned Python plugin
 registry during development and checked in CI. Reading it does not start a
 Sandbox. Progress requests omit result payloads while a run is active. Project
 history loads summary rows and task states in batches. Full reports, exports,
-and terminal run records retain their existing numerical data.
+and terminal run records retain their existing numerical data. Large result
+tables page through retained values, and exact source is loaded on demand.
+New analysis drafts start with propagation and exploration. Sensitivity and
+reliability methods remain available as explicit choices.
 
 ## Data ownership and retention
 

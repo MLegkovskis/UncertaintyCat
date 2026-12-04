@@ -18,7 +18,8 @@ GitHub suppresses push workflows for merges made with the repository workflow to
 After merging, the bot dispatches CI for the new main SHA. CI tests that exact
 revision, deploys it if still current, and checks production.
 
-A failed or conflicting update stays open for rebasing or review. For a security
+The merge job requests a fresh Dependabot rebase when another merge advances main.
+A failed or conflicting update stays open for review. For a security
 alert, inspect each resolved copy and verify the fixed range and relevant checks.
 If a grouped update is held back, land a focused security fix or wait for a
 compatible bot revision. GitHub closes fixed alerts after scanning the updated

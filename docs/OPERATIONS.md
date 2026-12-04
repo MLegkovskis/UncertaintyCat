@@ -46,7 +46,7 @@ Set operators in checked-in non-secret deployment configuration:
 
 Treat every change as an authorization change and release it through the full `main` CI/deployment chain.
 Never use `DEV_AUTH_BYPASS` in production. The local full-stack profile deliberately grants
-`developer@localhost` operator access so Playwright can exercise this boundary without human credentials.
+`developer@localhost` operator access for local operator-boundary checks without human credentials.
 
 ## Cloudflare runtime plane
 

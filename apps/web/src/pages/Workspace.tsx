@@ -794,7 +794,6 @@ export function Workspace() {
   const [selected, setSelected] = useState<string[]>([
     "monte_carlo",
     "eda",
-    "sobol",
   ]);
   const [sampleSize, setSampleSize] = useState<number>(ANALYSIS_DEFAULTS.sampleSize);
   const [outputTarget, setOutputTarget] = useState(0);

@@ -66,8 +66,8 @@ Read these files before designing anything:
 | Diff-aware scientific policy gate | `scripts/check_scientific_change.py` |
 | Service boundary tests | `tests/integration/test_compute_service.py` |
 | UI configuration contracts | `apps/web/src/analysisConfig.test.ts` |
-| Real local full-stack suite | `apps/web/e2e/full-stack/journey.spec.ts` |
-| Live non-mutating auth-boundary checks | `apps/web/e2e/production/smoke.spec.ts` |
+| Private compute protocol | `tests/integration/test_compute_cli.py` |
+| Live revision and auth-boundary smoke | `.github/scripts/deploy-production.sh` |
 | CI and post-CI production deployment | `.github/workflows/ci.yml` |
 | Review checkpoint | `docs/openturns-sync/state.json` |
 
@@ -339,7 +339,7 @@ maximum cannot bypass the cap. Record those calculations and exact upstream perm
 
 ```bash
 rg -n '11|12|all .*plugins|analysis tasks|report sections|toHaveCount' \
-  readme.md docs tests apps/web/e2e --glob '!**/node_modules/**'
+  readme.md docs tests apps/web/src --glob '!**/node_modules/**'
 ```
 
 ### Existing analysis changed by upstream
@@ -665,7 +665,7 @@ Perform one complete intake cycle:
    mocked browser, real full-stack, and production auth-boundary evidence as applicable.
 10. Update readme.md, scientific/method docs, every catalog count, and state.json. Record deferred/rejected
     candidates so the next run does not rediscover them without new evidence.
-11. Run every Python, TypeScript, build, Playwright, full-stack, and container gate in the README. Inspect the
+11. Run the scientific, TypeScript, build, and applicable container checks in the README. Exercise the relevant operator journey when a browser session is available. Inspect the
     full diff. Never weaken evidence merely to pass.
 12. Only when all gates pass, use the delivery mode authorized for the run. The canonical scheduled ChatGPT
     workflow must commit to a feature branch, open a pull request, observe exact-head PR CI, and stop without

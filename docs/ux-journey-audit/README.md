@@ -119,9 +119,9 @@ Before browsing or editing, read the current versions of these files completely:
 19. `apps/web/src/pages/RunPage.tsx`
 20. `apps/web/src/pages/ReportPage.tsx`
 21. `uncertaintycat_core/catalog.py`
-22. `apps/web/e2e/ui-flows.spec.ts`
-23. `apps/web/e2e/visualizations.spec.ts`
-24. `apps/web/e2e/full-stack/journey.spec.ts`
+22. `apps/web/src/analysisConfig.test.ts`
+23. `apps/web/src/components/analysisVisuals.test.ts`
+24. `tests/integration/test_compute_cli.py`
 
 Then derive the current route map, analysis catalog, examples, applicability rules, and test coverage from the
 code. Do not assume the method count or labels in this prompt remain current.
@@ -131,7 +131,7 @@ code. Do not assume the method count or labels in this prompt remain current.
 The supplied production browser is already logged in. Treat that access carefully:
 
 - Do not sign out of the supplied production session. Test sign-out only in the local/synthetic-auth suite.
-- Do not change Cloudflare Access, authentication, domain, deployment, D1, R2, Queue, Workers AI, Groq, or
+- Do not change Cloudflare Access, authentication, domain, deployment, D1, R2, Queue, OpenAI, or
   GitHub settings as part of this UX audit.
 - Do not request, reveal, copy, or commit credentials, cookies, tokens, API keys, recovery codes, or secrets.
 - Never edit or delete a project that predates this audit.
@@ -634,8 +634,8 @@ Every material repair needs a test that would have failed before it.
 Use the appropriate layers:
 
 - React/Vitest for deterministic state and component behavior;
-- fixture-driven Playwright for route, visual, accessibility, invalid/error, and handoff contracts;
-- full-stack Playwright for real Worker/D1/R2/Queue/compute persistence and derived-artifact round trips;
+- manual browser checks for route, visual, accessibility, error, and handoff behavior;
+- authenticated numerical runs for persistence and derived-artifact round trips;
 - Python/core tests only when scientific applicability or computation actually changes;
 - the automated release smoke check verifies the live revision and unauthenticated API boundary.
 
@@ -730,7 +730,7 @@ Do not report “all flows work” without enumerated evidence.
 ### Test evidence
 
 - exact commands and results;
-- Playwright tests added/changed;
+- browser journeys exercised and their retained outcomes;
 - full-stack journeys exercised;
 - viewport/theme/accessibility checks;
 - sanitized console/network findings;

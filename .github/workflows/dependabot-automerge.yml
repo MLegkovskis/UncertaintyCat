@@ -65,12 +65,19 @@ jobs:
           # GitHub enforces current-base checks, signatures, and review at merge time.
           if ! gh api --method PUT "$endpoint/merge" -f merge_method=squash -f sha="$TESTED_SHA" --silent; then
             pr="$(gh api "$endpoint")"
-            if jq -e --arg sha "$TESTED_SHA" '
-              .state != "open" or .head.sha != $sha or .mergeable_state == "behind"
-              or .mergeable_state == "dirty"
-            ' <<<"$pr" >/dev/null && ! jq -e .merged <<<"$pr" >/dev/null; then
-              echo "The tested revision is superseded or needs a Dependabot rebase."
-              exit 0
+            if ! jq -e .merged <<<"$pr" >/dev/null; then
+              if jq -e --arg sha "$TESTED_SHA" '
+                .state == "open" and .head.sha == $sha and .mergeable_state == "behind"
+              ' <<<"$pr" >/dev/null; then
+                gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body '@dependabot rebase'
+                exit 0
+              fi
+              if jq -e --arg sha "$TESTED_SHA" '
+                .state != "open" or .head.sha != $sha or .mergeable_state == "dirty"
+              ' <<<"$pr" >/dev/null; then
+                echo "The tested revision is superseded or has a merge conflict."
+                exit 0
+              fi
             fi
           else
             pr="$(gh api "$endpoint")"

@@ -9,17 +9,20 @@ import {
   Share2,
   ShieldCheck,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { api } from "../api";
 import { analysisDisplayName } from "../analysisNames";
 import { ChatPanel } from "../components/ChatPanel";
 import { Markdown } from "../components/Markdown";
-import { PythonSource } from "../components/PythonSource";
 import { ResultView } from "../components/ResultView";
 import { StatusBadge } from "../components/Status";
 import type { AnalysisResult, ModelMetadata } from "@uncertaintycat/contracts";
+
+const PythonSource = lazy(() => import("../components/PythonSource").then(
+  ({ PythonSource }) => ({ default: PythonSource }),
+));
 
 function equationMarkdownText(value: string) {
   return value.replace(/([\\`*_[\]{}()#+.!|>~-])/g, "\\$1");
@@ -212,10 +215,9 @@ function MorrisReduction({
           {createdDefinition.isPending && <p role="status">Loading the retained reduced model source…</p>}
           {createdDefinition.isError && <div className="inline-error" role="alert"><p>The reduced model was saved, but its source could not be loaded. {createdDefinition.error.message}</p><button className="button secondary" disabled={createdDefinition.isFetching} onClick={() => void createdDefinition.refetch()}>Retry reduced model source</button></div>}
           {createdDefinition.data?.definition.source && (
-            <PythonSource
-              source={createdDefinition.data.definition.source}
-              label="Reduced Python model source"
-            />
+            <Suspense fallback={<p role="status">Loading source viewer…</p>}>
+              <PythonSource source={createdDefinition.data.definition.source} label="Reduced Python model source" />
+            </Suspense>
           )}
         </div>
       )}
@@ -241,6 +243,7 @@ export function ReportPage({
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string>();
   const [shareCopied, setShareCopied] = useState(false);
+  const [sourceReportId, setSourceReportId] = useState<string>();
   const query = useQuery({
     queryKey: [
       shared ? "shared-report" : operator ? "operator-report" : "report",
@@ -254,10 +257,11 @@ export function ReportPage({
           : api.getReport(reportId),
   });
   const report = query.data?.report;
+  const showSource = Boolean(report && sourceReportId === report.id);
   const definitionQuery = useQuery({
     queryKey: ["model-definition", report?.modelVersion.id],
     queryFn: () => api.getModelDefinition(report?.modelVersion.id ?? ""),
-    enabled: !shared && !operator && Boolean(report?.modelVersion.id),
+    enabled: showSource && !shared && !operator && Boolean(report?.modelVersion.id),
   });
   // A disabled owner query can still expose its cached data. Shared reports must
   // render only the definition explicitly included by their share contract.
@@ -356,8 +360,8 @@ export function ReportPage({
         </nav>
         <header className="report-header">
           <div>
-            <span className="section-kicker">Persisted numerical report</span>
-            <h1>{report.title}</h1>
+            <span className="section-kicker">Numerical report</span>
+            <h1>{report.modelVersion.displayName || report.title}</h1>
             <p>
               Generated {new Date(report.generatedAt).toLocaleString()} · Run{" "}
               <code>{report.runId}</code>
@@ -465,33 +469,37 @@ export function ReportPage({
             <ModelEquationSummary model={report.model} spec={null} />
           </section>
         ) : null}
-        {!shared && !operator && definitionQuery.isPending && <p role="status">Loading the exact model definition…</p>}
-        {!shared && !operator && definitionQuery.isError && <div className="error-banner" role="alert"><p>The exact model definition could not be loaded. Numerical evidence below is still available. {definitionQuery.error.message}</p><button className="button secondary" disabled={definitionQuery.isFetching} onClick={() => void definitionQuery.refetch()}>Retry model definition</button></div>}
-        {visibleDefinition && (
-          <section className="model-definition-section">
-            <div className="section-copy">
-              <span className="section-kicker">Model definition and provenance</span>
-              <h2>Exact immutable source</h2>
-              <p>Created {new Date(report.modelVersion.createdAt).toLocaleString()} · seed {report.seed} · {report.accuracyProfile} accuracy</p>
-            </div>
-            <ModelEquationSummary
-              model={report.model}
-              spec={visibleDefinition.builderSpec}
-            />
-            <SymbolicDefinitionSummary
-              spec={visibleDefinition.builderSpec}
-            />
-            <PythonSource
-              source={visibleDefinition.source}
-              label="Exact immutable Python model source"
-            />
-            {!shared && !operator && (
-              <div className="model-source-actions">
-                <a className="button secondary small" href={`/api/v1/model-versions/${report.modelVersion.id}/source`} download><Download /> Source</a>
-                <Link className="button secondary small" to={`/studies/${report.project.id}/workspace?sourceModel=${report.modelVersion.id}&edit=1`}><Code2 /> Open as new version</Link>
-              </div>
+        {!operator && (!shared || report.modelDefinition) && (
+          <details className="model-definition-section report-source-disclosure" onToggle={(event) => {
+            setSourceReportId(event.currentTarget.open ? report.id : undefined);
+          }}>
+            <summary>Model equations and exact source</summary>
+            {showSource && (
+              <>
+                {!shared && definitionQuery.isPending && <p role="status">Loading the exact model definition…</p>}
+                {!shared && definitionQuery.isError && <div className="error-banner" role="alert">
+                  <p>The model definition could not be loaded. {definitionQuery.error.message}</p>
+                  <button className="button secondary" disabled={definitionQuery.isFetching} onClick={() => void definitionQuery.refetch()}>Retry model definition</button>
+                </div>}
+                {visibleDefinition && (
+                  <>
+                    <p>Created {new Date(report.modelVersion.createdAt).toLocaleString()} · seed {report.seed} · {report.accuracyProfile} accuracy</p>
+                    <ModelEquationSummary model={report.model} spec={visibleDefinition.builderSpec} />
+                    <SymbolicDefinitionSummary spec={visibleDefinition.builderSpec} />
+                    <Suspense fallback={<p role="status">Loading source viewer…</p>}>
+                      <PythonSource source={visibleDefinition.source} label="Exact immutable Python model source" />
+                    </Suspense>
+                    {!shared && (
+                      <div className="model-source-actions">
+                        <a className="button secondary small" href={`/api/v1/model-versions/${report.modelVersion.id}/source`} download><Download /> Source</a>
+                        <Link className="button secondary small" to={`/studies/${report.project.id}/workspace?sourceModel=${report.modelVersion.id}&edit=1`}><Code2 /> Open as new version</Link>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
             )}
-          </section>
+          </details>
         )}
         <nav className="report-toc" aria-label="Report sections">
           <strong>Contents</strong>
