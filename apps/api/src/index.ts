@@ -10,7 +10,6 @@ import {
   createSurrogateSchema,
   distributionFitSchema,
   EXAMPLE_CATALOG,
-  type AnalysisCatalogEntry,
   type Dataset,
   type DataSurrogateModel,
   type DistributionFitResult,
@@ -23,7 +22,7 @@ import {
   subsetSamplingIncompatibility,
   uploadDatasetSchema,
 } from "@uncertaintycat/contracts";
-import { generateObject, generateText, stepCountIs, streamText, tool } from "ai";
+import { generateText, Output, stepCountIs, streamText, tool } from "ai";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
@@ -31,37 +30,29 @@ import { streamSSE } from "hono/streaming";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 
+import { ANALYSIS_CATALOG } from "./analysis-catalog.generated";
 import { createAuth, identityFor } from "./auth";
 import {
   generationFailure,
   generationLeaseIsActive,
-  MODEL_UNDERSTANDING_FALLBACK_TIMEOUT_MS,
   MODEL_UNDERSTANDING_LEASE_MS,
-  MODEL_UNDERSTANDING_PRIMARY_TIMEOUT_MS,
+  MODEL_UNDERSTANDING_TIMEOUT_MS,
   MODEL_UNDERSTANDING_PROMPT_VERSION,
-  MODEL_UNDERSTANDING_REVIEW_TIMEOUT_MS,
   REPORT_CHAT_TIMEOUT_MS,
-  runSequentialFallback,
 } from "./ai-config";
 import {
-  aiProviderOptions,
   aiRuntime,
   createAiLanguageModel,
   modelUnderstandingCacheVersion,
+  openAiOptions,
 } from "./ai-provider";
 import {
-  MODEL_UNDERSTANDING_REVIEW_SYSTEM_PROMPT,
-  MODEL_UNDERSTANDING_SYSTEM_PROMPT,
-  MODEL_UNDERSTANDING_STRUCTURED_REVIEW_SYSTEM_PROMPT,
   MODEL_UNDERSTANDING_STRUCTURED_SYSTEM_PROMPT,
   modelUnderstandingPrompt,
-  modelUnderstandingReviewPrompt,
   modelUnderstandingSectionsSchema,
   modelUnderstandingValidationIssues,
   renderStructuredModelUnderstanding,
   reportChatSystemPrompt,
-  selectValidatedModelUnderstanding,
-  validModelUnderstanding,
 } from "./ai-prompts";
 import { computeFetch, destroyRunSandbox } from "./compute-client";
 import {
@@ -74,6 +65,7 @@ import {
 import {
   loadModelDefinition,
   loadOwnedRun,
+  loadOwnedRunHistory,
   modelMetadata,
   now,
   parseJson,
@@ -238,6 +230,7 @@ app.use("*", async (c, next) => {
 });
 
 app.use("/api/v1/*", async (c, next) => {
+  c.header("Cache-Control", "private, no-store");
   if (c.req.path === "/api/v1/session") {
     await next();
     return;
@@ -390,26 +383,7 @@ app.get("/api/v1/operator/reports/:reportId", async (c) => {
   return c.json({ report });
 });
 
-app.get("/api/v1/analyses/catalog", async (c) => {
-  const response = await computeFetch(c.env, "/v1/catalog").catch(() => null);
-  if (!response)
-    return jsonError(
-      c,
-      503,
-      "catalog_unavailable",
-      "The analysis catalog is unavailable.",
-    );
-  if (!response.ok)
-    return jsonError(
-      c,
-      503,
-      "catalog_unavailable",
-      "The analysis catalog is unavailable.",
-    );
-  return c.json({
-    analyses: (await response.json()) as AnalysisCatalogEntry[],
-  });
-});
+app.get("/api/v1/analyses/catalog", (c) => c.json({ analyses: ANALYSIS_CATALOG }));
 
 app.get("/api/v1/examples", (c) =>
   c.json({
@@ -2069,6 +2043,26 @@ app.get("/api/v1/surrogates/:surrogateId/artifact", async (c) => {
   return c.body(object.body);
 });
 
+async function reserveAiRequest(
+  env: Env,
+  ownerId: string,
+  kind: "model_understanding" | "model_understanding_regeneration" | "ai_chat",
+  referenceId: string,
+  dailyLimit: number,
+): Promise<string | null> {
+  const id = crypto.randomUUID();
+  const dayStart = new Date();
+  dayStart.setUTCHours(0, 0, 0, 0);
+  const result = await env.DB.prepare(
+    `INSERT INTO usage_ledger (id, owner_id, kind, units, reference_id, created_at)
+     SELECT ?, ?, ?, 1, ?, ? WHERE (
+       SELECT COALESCE(SUM(units), 0) FROM usage_ledger
+       WHERE owner_id = ? AND kind = ? AND created_at >= ?
+     ) < ?`,
+  ).bind(id, ownerId, kind, referenceId, now(), ownerId, kind, dayStart.toISOString(), dailyLimit).run();
+  return result.meta.changes ? id : null;
+}
+
 interface UnderstandingRow {
   id: string;
   model_version_id: string;
@@ -2100,22 +2094,23 @@ function understandingPayload(row: UnderstandingRow) {
 app.get("/api/v1/model-versions/:modelVersionId/understanding", async (c) => {
   const identity = authenticatedIdentity(c);
   const promptVersion = modelUnderstandingCacheVersion(
-    c.env,
+    c.req.param("modelVersionId"),
     MODEL_UNDERSTANDING_PROMPT_VERSION,
   );
-  const definition = await loadModelDefinition(
-    c.env,
-    c.req.param("modelVersionId"),
-    identity.ownerId,
-  );
-  if (!definition)
+  const model = await c.env.DB.prepare(
+    `SELECT m.source_hash FROM model_versions m
+     JOIN projects p ON p.id = m.project_id WHERE m.id = ? AND p.owner_id = ?`,
+  )
+    .bind(c.req.param("modelVersionId"), identity.ownerId)
+    .first<{ source_hash: string }>();
+  if (!model)
     return jsonError(c, 404, "model_not_found", "Model version not found.");
   const row = await c.env.DB.prepare(
     `SELECT id, model_version_id, model_hash, prompt_version, ai_model_id,
             status, content, error, created_at, updated_at
      FROM model_understandings WHERE model_hash = ? AND prompt_version = ?`,
   )
-    .bind(definition.modelVersion.sourceHash, promptVersion)
+    .bind(model.source_hash, promptVersion)
     .first<UnderstandingRow>();
   c.header("Cache-Control", "private, no-store");
   return c.json({ understanding: row ? understandingPayload(row) : null });
@@ -2131,7 +2126,7 @@ app.post(
     const identity = authenticatedIdentity(c);
     const runtime = aiRuntime(c.env);
     const promptVersion = modelUnderstandingCacheVersion(
-      c.env,
+      c.req.param("modelVersionId"),
       MODEL_UNDERSTANDING_PROMPT_VERSION,
     );
     if (!runtime.configured)
@@ -2139,7 +2134,7 @@ app.post(
         c,
         503,
         "ai_unavailable",
-        `${runtime.provider === "groq" ? "Groq" : "Cloudflare Workers AI"} is unavailable in this environment.`,
+        "Model Understanding is unavailable in this environment.",
       );
     const definition = await loadModelDefinition(
       c.env,
@@ -2159,6 +2154,7 @@ app.post(
     if (!input.regenerate && cached?.status === "succeeded" && cached.content) {
       c.header("Content-Type", "text/markdown; charset=utf-8");
       c.header("X-UncertaintyCat-Cache", "hit");
+      c.header("Cache-Control", "private, no-store");
       return c.body(cached.content);
     }
     if (generationLeaseIsActive(cached?.status, cached?.updated_at)) {
@@ -2169,23 +2165,15 @@ app.post(
         202,
       );
     }
-    if (input.regenerate) {
-      const midnight = new Date();
-      midnight.setUTCHours(0, 0, 0, 0);
-      const usage = await c.env.DB.prepare(
-        `SELECT COUNT(*) AS count FROM usage_ledger
-         WHERE owner_id = ? AND kind = 'model_understanding_regeneration' AND created_at >= ?`,
-      )
-        .bind(identity.ownerId, midnight.toISOString())
-        .first<{ count: number }>();
-      if (Number(usage?.count ?? 0) >= 3)
-        return jsonError(
-          c,
-          429,
-          "model_understanding_quota_exceeded",
-          "Daily Model Understanding regeneration quota exceeded.",
-        );
-    }
+    const reservation = await reserveAiRequest(
+      c.env,
+      identity.ownerId,
+      input.regenerate ? "model_understanding_regeneration" : "model_understanding",
+      definition.modelVersion.id,
+      input.regenerate ? 3 : 20,
+    );
+    if (!reservation)
+      return jsonError(c, 429, "model_understanding_quota_exceeded", "Daily Model Understanding quota reached.");
     const timestamp = now();
     const understandingId = cached?.id ?? crypto.randomUUID();
     const staleBefore = new Date(
@@ -2201,8 +2189,9 @@ app.post(
          ai_model_id = excluded.ai_model_id,
          status = 'generating', content = NULL, error = NULL,
          updated_at = excluded.updated_at
-       WHERE model_understandings.status != 'generating'
-          OR model_understandings.updated_at < ?`,
+       WHERE (model_understandings.status != 'generating'
+          AND (model_understandings.status != 'succeeded' OR ?))
+          OR (model_understandings.status = 'generating' AND model_understandings.updated_at < ?)`,
     )
       .bind(
         understandingId,
@@ -2212,10 +2201,13 @@ app.post(
         runtime.models.modelUnderstanding.modelId,
         timestamp,
         timestamp,
+        input.regenerate ? 1 : 0,
         staleBefore,
       )
       .run();
     if (Number(claim.meta.changes ?? 0) === 0) {
+      await c.env.DB.prepare("DELETE FROM usage_ledger WHERE id = ? AND owner_id = ?")
+        .bind(reservation, identity.ownerId).run();
       const active = await c.env.DB.prepare(
         `SELECT id, model_version_id, model_hash, prompt_version, ai_model_id,
                 status, content, error, created_at, updated_at
@@ -2224,6 +2216,11 @@ app.post(
         .bind(definition.modelVersion.sourceHash, promptVersion)
         .first<UnderstandingRow>();
       c.header("Cache-Control", "private, no-store");
+      if (active?.status === "succeeded" && active.content) {
+        c.header("Content-Type", "text/markdown; charset=utf-8");
+        c.header("X-UncertaintyCat-Cache", "hit");
+        return c.body(active.content);
+      }
       c.header("Retry-After", "1");
       return c.json(
         { understanding: active ? understandingPayload(active) : null },
@@ -2239,276 +2236,38 @@ app.post(
         understandingId,
         aiProvider: runtime.provider,
         aiModelId: runtime.models.modelUnderstanding.modelId,
-        fallbackAiModelId: runtime.models.modelUnderstanding.fallbackModelId,
         regenerate: input.regenerate,
       }),
     );
     try {
-      const attempts = [
-        {
-          modelId: runtime.models.modelUnderstanding.modelId,
-          timeoutMs: MODEL_UNDERSTANDING_PRIMARY_TIMEOUT_MS,
-        },
-        {
-          modelId: runtime.models.modelUnderstanding.fallbackModelId,
-          timeoutMs: MODEL_UNDERSTANDING_FALLBACK_TIMEOUT_MS,
-        },
-      ] as const;
-      const generation = await runSequentialFallback(
-        attempts,
-        async (attempt, index) => {
-          const attemptStartedAt = Date.now();
-          if (index > 0) {
-            console.warn(
-              JSON.stringify({
-                event: "model_understanding_fallback_started",
-                requestId: c.get("requestId"),
-                understandingId,
-                aiModelId: attempt.modelId,
-              }),
-            );
-          }
-          try {
-            const providerOptions = aiProviderOptions(
-              runtime.provider,
-              "modelUnderstanding",
-            );
-            const model = createAiLanguageModel(
-              c.env,
-              attempt.modelId,
-              `understanding:${definition.modelVersion.sourceHash.slice(0, 48)}`,
-              "modelUnderstanding",
-            );
-            const narrative =
-              runtime.provider === "groq"
-                ? renderStructuredModelUnderstanding(
-                    (
-                      await generateObject({
-                        model,
-                        ...(providerOptions ? { providerOptions } : {}),
-                        schema: modelUnderstandingSectionsSchema,
-                        schemaName: "model_understanding",
-                        schemaDescription:
-                          "A bounded engineering model explanation with LaTeX equations and validated-fact narrative sections.",
-                        maxOutputTokens: 1_400,
-                        maxRetries: 1,
-                        abortSignal: AbortSignal.timeout(attempt.timeoutMs),
-                        temperature: 0.1,
-                        system: MODEL_UNDERSTANDING_STRUCTURED_SYSTEM_PROMPT,
-                        prompt: modelUnderstandingPrompt(definition),
-                      })
-                    ).object,
-                    definition.modelVersion.metadata.equations,
-                  )
-                : (
-                    await generateText({
-                      model,
-                      ...(providerOptions ? { providerOptions } : {}),
-                      maxOutputTokens: 1_400,
-                      maxRetries: 1,
-                      timeout: attempt.timeoutMs,
-                      temperature: 0.1,
-                      system: MODEL_UNDERSTANDING_SYSTEM_PROMPT,
-                      prompt: modelUnderstandingPrompt(definition),
-                    })
-                  ).text.trim();
-            if (!narrative)
-              throw new Error("The AI provider returned an empty explanation.");
-            const validationIssues =
-              modelUnderstandingValidationIssues(narrative);
-            if (validationIssues.length > 0) {
-              console.warn(
-                JSON.stringify({
-                  event: "model_understanding_candidate_invalid",
-                  requestId: c.get("requestId"),
-                  understandingId,
-                  aiModelId: attempt.modelId,
-                  validationIssues,
-                }),
-              );
-            }
-            return {
-              content: narrative,
-              modelId: attempt.modelId,
-              attemptDurationMs: Date.now() - attemptStartedAt,
-            };
-          } catch (error) {
-            const failure = generationFailure(error);
-            console.warn(
-              JSON.stringify({
-                event: "model_understanding_attempt_failed",
-                requestId: c.get("requestId"),
-                understandingId,
-                aiModelId: attempt.modelId,
-                durationMs: Date.now() - attemptStartedAt,
-                diagnostic: failure.diagnostic,
-                providerStatusCode: failure.providerStatusCode,
-              }),
-            );
-            throw error;
-          }
-        },
+      const { output, response } = await generateText({
+        model: createAiLanguageModel(c.env),
+        providerOptions: openAiOptions,
+        output: Output.object({
+          schema: modelUnderstandingSectionsSchema,
+          name: "model_understanding",
+          description: "A bounded engineering explanation grounded in the validated model.",
+        }),
+        system: MODEL_UNDERSTANDING_STRUCTURED_SYSTEM_PROMPT,
+        prompt: modelUnderstandingPrompt(definition),
+        maxOutputTokens: 1_600,
+        maxRetries: 1,
+        abortSignal: AbortSignal.timeout(MODEL_UNDERSTANDING_TIMEOUT_MS),
+      });
+      const content = renderStructuredModelUnderstanding(
+        output,
+        definition.modelVersion.metadata.equations,
       );
-      const reviewStartedAt = Date.now();
-      const generatedValidationIssues = modelUnderstandingValidationIssues(
-        generation.result.content,
-      );
-      const allReviewerAttempts = [
-        runtime.models.modelUnderstanding.reviewerModelId,
-        generation.result.modelId,
-        runtime.models.modelUnderstanding.modelId,
-      ].filter((modelId, index, values) => values.indexOf(modelId) === index);
-      const reviewerAttempts =
-        generatedValidationIssues.length === 0
-          ? allReviewerAttempts.slice(0, 1)
-          : allReviewerAttempts;
-      let reviewedContent: string | undefined;
-      let reviewerModelId: string | undefined;
-      let reviewerFallbackUsed = false;
-      try {
-        const review = await runSequentialFallback(
-          reviewerAttempts,
-          async (candidateReviewerModelId, index) => {
-            if (index > 0) {
-              console.warn(
-                JSON.stringify({
-                  event: "model_understanding_review_fallback_started",
-                  requestId: c.get("requestId"),
-                  understandingId,
-                  aiModelId: candidateReviewerModelId,
-                }),
-              );
-            }
-            const providerOptions = aiProviderOptions(
-              runtime.provider,
-              "modelUnderstanding",
-            );
-            try {
-              const model = createAiLanguageModel(
-                c.env,
-                candidateReviewerModelId,
-                `understanding-review:${definition.modelVersion.sourceHash.slice(0, 48)}`,
-                "modelUnderstanding",
-              );
-              const reviewed =
-                runtime.provider === "groq"
-                  ? renderStructuredModelUnderstanding(
-                      (
-                        await generateObject({
-                          model,
-                          ...(providerOptions ? { providerOptions } : {}),
-                          schema: modelUnderstandingSectionsSchema,
-                          schemaName: "reviewed_model_understanding",
-                          schemaDescription:
-                            "An independently reviewed engineering model explanation with corrected LaTeX equations.",
-                          maxOutputTokens: 1_600,
-                          maxRetries: 1,
-                          abortSignal: AbortSignal.timeout(
-                            MODEL_UNDERSTANDING_REVIEW_TIMEOUT_MS,
-                          ),
-                          temperature: 0,
-                          system:
-                            MODEL_UNDERSTANDING_STRUCTURED_REVIEW_SYSTEM_PROMPT,
-                          prompt: modelUnderstandingReviewPrompt(
-                            definition,
-                            generation.result.content,
-                          ),
-                        })
-                      ).object,
-                      definition.modelVersion.metadata.equations,
-                    )
-                  : (
-                      await generateText({
-                        model,
-                        ...(providerOptions ? { providerOptions } : {}),
-                        maxOutputTokens: 1_600,
-                        maxRetries: 1,
-                        timeout: MODEL_UNDERSTANDING_REVIEW_TIMEOUT_MS,
-                        temperature: 0,
-                        system: MODEL_UNDERSTANDING_REVIEW_SYSTEM_PROMPT,
-                        prompt: modelUnderstandingReviewPrompt(
-                          definition,
-                          generation.result.content,
-                        ),
-                      })
-                    ).text.trim();
-              const validationIssues =
-                modelUnderstandingValidationIssues(reviewed);
-              if (validationIssues.length > 0)
-                throw new Error(
-                  `The equation reviewer returned an invalid brief: ${validationIssues.join(",")}`,
-                );
-              return {
-                content: reviewed,
-                modelId: candidateReviewerModelId,
-              };
-            } catch (error) {
-              const failure = generationFailure(error);
-              console.warn(
-                JSON.stringify({
-                  event: "model_understanding_review_attempt_failed",
-                  requestId: c.get("requestId"),
-                  understandingId,
-                  aiModelId: candidateReviewerModelId,
-                  diagnostic: failure.diagnostic,
-                  providerStatusCode: failure.providerStatusCode,
-                }),
-              );
-              throw error;
-            }
-          },
-        );
-        reviewedContent = review.result.content;
-        reviewerModelId = review.result.modelId;
-        reviewerFallbackUsed = review.index > 0;
-      } catch (error) {
-        if (!validModelUnderstanding(generation.result.content)) throw error;
-        const failure = generationFailure(error);
-        console.warn(
-          JSON.stringify({
-            event: "model_understanding_review_unavailable_using_valid_candidate",
-            requestId: c.get("requestId"),
-            understandingId,
-            diagnostic: failure.diagnostic,
-            providerStatusCode: failure.providerStatusCode,
-          }),
-        );
+      const validationIssues = modelUnderstandingValidationIssues(content);
+      if (validationIssues.length > 0) {
+        throw new Error(`The AI provider returned an invalid brief: ${validationIssues.join(",")}`);
       }
-      const selected = selectValidatedModelUnderstanding(
-        generation.result.content,
-        reviewedContent,
-      );
-      if (!selected)
-        throw new Error(
-          "The AI provider returned an invalid Model Understanding structure.",
-        );
-      const content = selected.content;
-      const modelId =
-        selected.source === "reviewed"
-          ? (reviewerModelId ?? generation.result.modelId)
-          : generation.result.modelId;
-      const attemptDurationMs = generation.result.attemptDurationMs;
-      const statements = [
-        c.env.DB.prepare(
-          `UPDATE model_understandings SET status = 'succeeded', content = ?,
-                  ai_model_id = ?, error = NULL, updated_at = ? WHERE id = ?`,
-        ).bind(content, modelId, now(), understandingId),
-      ];
-      if (input.regenerate) {
-        statements.push(
-          c.env.DB.prepare(
-            `INSERT INTO usage_ledger
-             (id, owner_id, kind, units, reference_id, created_at)
-             VALUES (?, ?, 'model_understanding_regeneration', 1, ?, ?)`,
-          ).bind(
-            crypto.randomUUID(),
-            identity.ownerId,
-            definition.modelVersion.id,
-            now(),
-          ),
-        );
-      }
-      await c.env.DB.batch(statements);
+      const modelId = response.modelId;
+      await c.env.DB.prepare(
+        `UPDATE model_understandings SET status = 'succeeded', content = ?,
+          ai_model_id = ?, error = NULL, updated_at = ?
+         WHERE id = ? AND status = 'generating' AND updated_at = ?`,
+      ).bind(content, modelId, now(), understandingId, timestamp).run();
       const durationMs = Date.now() - generationStartedAt;
       console.log(
         JSON.stringify({
@@ -2516,12 +2275,6 @@ app.post(
           requestId: c.get("requestId"),
           understandingId,
           aiModelId: modelId,
-          fallbackUsed: generation.index > 0,
-          reviewerModelId,
-          reviewerAccepted: selected.source === "reviewed",
-          reviewerFallbackUsed,
-          reviewDurationMs: Date.now() - reviewStartedAt,
-          attemptDurationMs,
           durationMs,
           outputCharacters: content.length,
         }),
@@ -2534,10 +2287,10 @@ app.post(
     } catch (error) {
       const failure = generationFailure(error);
       await c.env.DB.prepare(
-        `UPDATE model_understandings SET status = 'failed', error = ?,
-                updated_at = ? WHERE id = ?`,
+        `UPDATE model_understandings SET status = 'failed', error = ?, updated_at = ?
+         WHERE id = ? AND status = 'generating' AND updated_at = ?`,
       )
-        .bind(failure.diagnostic, now(), understandingId)
+        .bind(failure.diagnostic, now(), understandingId, timestamp)
         .run();
       console.error(
         JSON.stringify({
@@ -2546,8 +2299,7 @@ app.post(
           understandingId,
           aiProvider: runtime.provider,
           aiModelId: runtime.models.modelUnderstanding.modelId,
-          fallbackAiModelId: runtime.models.modelUnderstanding.fallbackModelId,
-          durationMs: Date.now() - generationStartedAt,
+            durationMs: Date.now() - generationStartedAt,
           code: failure.code,
           diagnostic: failure.diagnostic,
           providerStatusCode: failure.providerStatusCode,
@@ -2774,6 +2526,8 @@ app.get("/api/v1/runs", async (c) => {
       return jsonError(c, 400, "invalid_run_cursor", "The history position is unavailable. Refresh the project history.");
     }
   }
+  if (c.req.query("view") === "summary")
+    return c.json(await loadOwnedRunHistory(c.env, identity.ownerId, projectId, boundary));
   const filters = ["owner_id = ?"];
   const bindings: string[] = [identity.ownerId];
   if (projectId) {
@@ -2800,7 +2554,8 @@ app.get("/api/v1/runs", async (c) => {
 
 app.get("/api/v1/runs/:runId", async (c) => {
   const identity = authenticatedIdentity(c);
-  const run = await loadOwnedRun(c.env, c.req.param("runId"), identity.ownerId);
+  const view = c.req.query("view") === "progress" ? "progress" : "full";
+  const run = await loadOwnedRun(c.env, c.req.param("runId"), identity.ownerId, view);
   if (!run) return jsonError(c, 404, "run_not_found", "Run not found.");
   return c.json({ run });
 });
@@ -3168,7 +2923,7 @@ app.get("/api/v1/reports/:reportId/chat", async (c) => {
     return jsonError(c, 404, "report_not_found", "Report not found.");
   const rows = await c.env.DB.prepare(
     `SELECT id, role, content, created_at FROM chat_messages
-     WHERE report_id = ? AND owner_id = ? ORDER BY created_at ASC LIMIT 100`,
+     WHERE report_id = ? AND owner_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 100`,
   )
     .bind(report.id, identity.ownerId)
     .all<{
@@ -3178,7 +2933,7 @@ app.get("/api/v1/reports/:reportId/chat", async (c) => {
       created_at: string;
     }>();
   return c.json({
-    messages: rows.results.map((row) => ({
+    messages: rows.results.reverse().map((row) => ({
       id: row.id,
       role: row.role,
       content: row.content,
@@ -3198,7 +2953,7 @@ app.post(
         c,
         503,
         "ai_unavailable",
-        `${runtime.provider === "groq" ? "Groq" : "Cloudflare Workers AI"} is not configured.`,
+        "Report chat is unavailable in this environment.",
       );
     const report = await c.env.DB.prepare(
       `SELECT reports.id, reports.run_id FROM reports JOIN runs ON runs.id = reports.run_id
@@ -3212,21 +2967,9 @@ app.post(
     if (!run) return jsonError(c, 404, "run_not_found", "Run not found.");
     const input = c.req.valid("json");
     const timestamp = now();
-    const midnight = new Date();
-    midnight.setUTCHours(0, 0, 0, 0);
-    const usage = await c.env.DB.prepare(
-      "SELECT COALESCE(SUM(units), 0) AS units FROM usage_ledger WHERE owner_id = ? AND kind = 'ai_chat' AND created_at >= ?",
-    )
-      .bind(identity.ownerId, midnight.toISOString())
-      .first<{ units: number }>();
     const dailyLimit = 100;
-    if (Number(usage?.units ?? 0) >= dailyLimit) {
-      return jsonError(
-        c,
-        429,
-        "ai_quota_exceeded",
-        `Daily report-chat quota of ${dailyLimit} messages exceeded.`,
-      );
+    if (!(await reserveAiRequest(c.env, identity.ownerId, "ai_chat", report.id, dailyLimit))) {
+      return jsonError(c, 429, "ai_quota_exceeded", `Daily report-chat quota of ${dailyLimit} messages reached.`);
     }
     const history = await c.env.DB.prepare(
       `SELECT role, content FROM chat_messages WHERE report_id = ? AND owner_id = ?
@@ -3247,18 +2990,10 @@ app.post(
       .run();
 
     const chatStartedAt = Date.now();
-    const chatProviderOptions = aiProviderOptions(
-      runtime.provider,
-      "reportChat",
-    );
     const result = streamText({
-      model: createAiLanguageModel(
-        c.env,
-        runtime.models.reportChat.modelId,
-        `report:${report.id}`,
-        "reportChat",
-      ),
-      ...(chatProviderOptions ? { providerOptions: chatProviderOptions } : {}),
+      model: createAiLanguageModel(c.env),
+      providerOptions: openAiOptions,
+      maxOutputTokens: 1_200,
       maxRetries: 0,
       timeout: REPORT_CHAT_TIMEOUT_MS,
       system: reportChatSystemPrompt(
@@ -3418,20 +3153,9 @@ app.post(
       },
       onFinish: async ({ text }) => {
         if (text) {
-          await c.env.DB.batch([
-            c.env.DB.prepare(
-              "INSERT INTO chat_messages (id, report_id, owner_id, role, content, created_at) VALUES (?, ?, ?, 'assistant', ?, ?)",
-            ).bind(
-              crypto.randomUUID(),
-              report.id,
-              identity.ownerId,
-              text,
-              now(),
-            ),
-            c.env.DB.prepare(
-              "INSERT INTO usage_ledger (id, owner_id, kind, units, reference_id, created_at) VALUES (?, ?, 'ai_chat', 1, ?, ?)",
-            ).bind(crypto.randomUUID(), identity.ownerId, report.id, now()),
-          ]);
+          await c.env.DB.prepare(
+            "INSERT INTO chat_messages (id, report_id, owner_id, role, content, created_at) VALUES (?, ?, ?, 'assistant', ?, ?)",
+          ).bind(crypto.randomUUID(), report.id, identity.ownerId, text, now()).run();
           console.log(
             JSON.stringify({
               event: "report_chat_generation_succeeded",
@@ -3446,6 +3170,7 @@ app.post(
         }
       },
       onError: ({ error }) => {
+        const failure = generationFailure(error);
         console.error(
           JSON.stringify({
             event: "report_chat_generation_failed",
@@ -3454,7 +3179,8 @@ app.post(
             aiProvider: runtime.provider,
             aiModelId: runtime.models.reportChat.modelId,
             durationMs: Date.now() - chatStartedAt,
-            error: error instanceof Error ? error.message : String(error),
+            diagnostic: failure.diagnostic,
+            providerStatusCode: failure.providerStatusCode,
           }),
         );
       },

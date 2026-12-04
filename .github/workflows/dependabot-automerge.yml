@@ -64,9 +64,18 @@ jobs:
 
           # GitHub enforces current-base checks, signatures, and review at merge time.
           if ! gh api --method PUT "$endpoint/merge" -f merge_method=squash -f sha="$TESTED_SHA" --silent; then
-            echo "Checking whether GitHub completed the merge before returning an error."
+            pr="$(gh api "$endpoint")"
+            if jq -e --arg sha "$TESTED_SHA" '
+              .state != "open" or .head.sha != $sha or .mergeable_state == "behind"
+              or .mergeable_state == "dirty"
+            ' <<<"$pr" >/dev/null && ! jq -e .merged <<<"$pr" >/dev/null; then
+              echo "The tested revision is superseded or needs a Dependabot rebase."
+              exit 0
+            fi
+          else
+            pr="$(gh api "$endpoint")"
           fi
-          merged="$(gh api "$endpoint" | jq -er --arg sha "$TESTED_SHA" '
-            select(.merged and .head.sha == $sha) | .merge_commit_sha | select(test("^[0-9a-f]{40}$"))')"
+          merged="$(jq -er --arg sha "$TESTED_SHA" '
+            select(.merged and .head.sha == $sha) | .merge_commit_sha | select(test("^[0-9a-f]{40}$"))' <<<"$pr")"
           # GITHUB_TOKEN merges do not start push workflows.
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f expected_sha="$merged"

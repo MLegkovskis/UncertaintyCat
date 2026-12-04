@@ -78,3 +78,5 @@ The complete discovery rubric, stable/experimental API policy, state checkpoint,
 required evidence, deployment observation, and copy-paste scheduled-agent prompt live in
 [`docs/openturns-sync/README.md`](openturns-sync/README.md). That workflow was rehearsed end to end when the
 OpenTURNS 1.27 stable Gaussian-process regression API became the `gpr` plugin.
+
+Refresh the Worker catalog with `npm run generate:catalog` after changing plugin registration or public method metadata. The generated catalog matches the core and is served only after authentication.

@@ -4,7 +4,6 @@ import {
   generationFailure,
   generationLeaseIsActive,
   MODEL_UNDERSTANDING_LEASE_MS,
-  runSequentialFallback,
 } from "./ai-config";
 
 describe("AI runtime policy", () => {
@@ -55,34 +54,8 @@ describe("AI runtime policy", () => {
     expect(rateLimit.message).not.toContain("provider payload omitted");
 
     const invalidResponse = generationFailure(
-      new Error("The equation reviewer returned an invalid brief: missing heading"),
+      new Error("The provider returned an invalid brief: missing heading"),
     );
     expect(invalidResponse.diagnostic).toBe("upstream_response_invalid");
-  });
-
-  it("uses the first successful fallback attempt", async () => {
-    const attempts: string[] = [];
-    const generation = await runSequentialFallback(
-      ["primary", "fallback"],
-      async (attempt) => {
-        attempts.push(attempt);
-        if (attempt === "primary") throw new Error("primary timeout");
-        return "grounded explanation";
-      },
-    );
-    expect(attempts).toEqual(["primary", "fallback"]);
-    expect(generation).toEqual({
-      result: "grounded explanation",
-      attempt: "fallback",
-      index: 1,
-    });
-  });
-
-  it("returns the final error when every configured model fails", async () => {
-    await expect(
-      runSequentialFallback(["primary", "fallback"], async (attempt) => {
-        throw new Error(`${attempt} failed`);
-      }),
-    ).rejects.toThrow("fallback failed");
   });
 });

@@ -16,7 +16,7 @@ The public site is a static product overview. Authentication through Cloudflare 
 - Queue-driven, idempotent computation in isolated Cloudflare Sandbox containers with retry, cancellation, and partial-result handling.
 - Apache ECharts reports with exact data fallbacks, direct browser PDF downloads, ZIP/JSON/CSV exports, and authenticated read-only share links.
 - Study-scoped distribution fitting, a deterministic Calibration Studio, explicit Morris-derived model versions, promoted PCE/GPR surrogates, and reliability guidance.
-- Deployment-selectable Groq or Cloudflare Workers AI explanations through the open-source Vercel AI SDK. Groq is the default; AI can query bounded persisted-result projections but cannot run calculations, see Python source, or mutate evidence.
+- OpenAI GPT-6.1 Terra for optional Model Understanding and report conversations grounded in bounded, persisted OpenTURNS results.
 - OpenTURNS release discovery, pinned scientific evidence, and lightweight CI that automatically deploys successful `main` revisions.
 
 ## Product workflow
@@ -29,7 +29,7 @@ Authenticated users land on a single project index. Creating a project opens its
 - Dimensionality Reduction Studio for models with at least 15 inputs, using OTMorris screening; or
 - Surrogate Studio when 1,000 direct evaluations project above five seconds and baseline surrogate eligibility is established.
 
-The threshold decision is versioned numerical metadata, not an AI decision. The selected AI provider gives a separate concise explanation from validated metadata. Validation status, deterministic facts, the AI brief, and the recommended route share one Model Understanding panel. Direct analysis intentionally excludes calibration, Morris, PCE, and GPR: those methods live in dedicated project studios. The direct composer includes bounded target-domain HSIC controls for asking which inputs are associated with a scalar output entering an explicit critical region; reports distinguish that screen from event probability and causal influence. Calibration Studio treats selected continuous model inputs as unknown constant parameters, conditions on named observed explanatory inputs and one observed output, and uses bounded OpenTURNS nonlinear least squares. A reduced model or promoted surrogate then offers two explicit, provenance-preserving handoffs: start another analysis in the current project, or copy the model (and surrogate artifact when applicable) into a new project.
+The threshold decision is versioned numerical metadata, not an AI decision. The workspace unlocks applicable analyses after OpenTURNS validation. Model Understanding is an optional AI brief. A retained validated model can be used directly for another analysis in the same project. Direct analysis intentionally excludes calibration, Morris, PCE, and GPR: those methods live in dedicated project studios. The direct composer includes bounded target-domain HSIC controls for asking which inputs are associated with a scalar output entering an explicit critical region; reports distinguish that screen from event probability and causal influence. Calibration Studio treats selected continuous model inputs as unknown constant parameters, conditions on named observed explanatory inputs and one observed output, and uses bounded OpenTURNS nonlinear least squares. A reduced model or promoted surrogate then offers two explicit, provenance-preserving handoffs: start another analysis in the current project, or copy the model (and surrogate artifact when applicable) into a new project.
 
 Surrogate Studio accepts either a saved model with a declared input distribution or empirical rows containing paired inputs and outputs. The latter path fits and validates an OpenTURNS Gaussian-process regression model, retains its XML artifact in R2, and makes clear that an input distribution must still be defined before uncertainty propagation or sensitivity analysis. Distribution Fitting includes a meaningful simply-supported-beam sample (`E`, `F`, `L`, `I`) for exploration.
 
@@ -58,6 +58,7 @@ Prerequisites are Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 22, and
 uv sync --frozen --extra dev
 npm ci
 npm run check:examples
+npm run check:catalog
 npm run typecheck
 npm run test:ts
 npm run build

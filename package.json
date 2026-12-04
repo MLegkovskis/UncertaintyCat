@@ -16,6 +16,8 @@
     "typecheck:py": "uv run mypy uncertaintycat_core services",
     "format:py": "uv run ruff format uncertaintycat_core services tests",
     "generate:examples": "uv run python scripts/generate_example_catalog.py",
+    "generate:catalog": "uv run python scripts/generate_analysis_catalog.py",
+    "check:catalog": "uv run python scripts/generate_analysis_catalog.py --check",
     "check:examples": "uv run python scripts/generate_example_catalog.py --check",
     "check:scientific-change": "uv run python scripts/check_scientific_change.py --run-declared-tests"
   },
@@ -24,6 +26,6 @@
   },
   "overrides": {
     "dompurify": "3.5.1",
-    "katex": "0.18.9"
+    "katex": "0.19.1"
   }
 }

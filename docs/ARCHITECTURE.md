@@ -17,7 +17,7 @@ flowchart LR
   C --> S[Isolated Python runtime]
   S --> U[uncertaintycat_core]
   U --> O[OpenTURNS]
-  A --> G[Selected Groq or Workers AI model]
+  A --> G[OpenAI GPT-6.1 Terra]
   G -->|tool calls only| D
 ```
 
@@ -232,56 +232,33 @@ cursor, returning at most 50 runs and an optional `nextCursor`. Migration 0009 a
 matching owner/project/time index. The UI preserves loaded pages on failure and stops polling
 terminal histories; refocus and explicit refresh discover runs created elsewhere.
 
-## Report conversation harness
+## AI-assisted interpretation
 
-The report assistant uses the open-source Vercel AI SDK (`streamText`, bounded multi-step tools, and Zod
-tool inputs). `apps/api/src/ai-provider.ts` is the single deployment-selectable adapter. The default Groq
-path uses Groq's official Vercel provider and OpenAI-compatible API; the retained Cloudflare path uses the
-pinned open-source `workers-ai-provider`. `AI_PROVIDER=groq|cloudflare` selects one path at deployment, and
-the public session policy reports the active non-secret model labels so the UI never mislabels a response.
+The Worker connects to the OpenAI Responses API through the Vercel AI SDK. Both
+features use GPT-6.1 Terra with bounded output and deadlines. Provider-side
+storage and parallel tool calls are disabled.
 
-Model Understanding uses Groq strict JSON-schema output for both the primary interpretation and its
-independent equation review. The Worker renders that bounded object into the fixed Markdown/KaTeX contract,
-then parses every display equation with the same pinned KaTeX version used by the browser. Provider formatting
-variation therefore cannot remove headings, delimiters, the verification notice, or ship unrenderable math. A valid
-primary interpretation remains usable when the optional second-pass reviewer has a transient transport or
-formatting failure; only an invalid primary plus exhausted repair attempts produces a retry state. Automatic
-SDK retries are limited to retryable provider responses, and structured logs retain only safe failure
-categories/status codes and validation issue names—not prompts, source, responses, or credentials.
+Model validation runs inside the Sandbox and is sufficient to unlock applicable
+numerical analyses. A separate, opt-in Model Understanding request sends the
+bounded model source and pilot facts to OpenAI. The Worker validates structured
+output with Zod and validates or substitutes KaTeX equations using the retained
+deterministic metadata. D1 caches the brief per immutable model version and
+prompt/model version. A 60-second lease prevents overlapping generations. Owners
+can request up to 20 initial generations and three manual regenerations per day.
 
-The full-stack Playwright harness exercises the real Worker AI adapter through a deterministic local
-Groq-compatible endpoint. A custom Groq base URL is accepted only when `DEV_AUTH_BYPASS=true`, uses plain HTTP,
-and resolves to an explicit loopback hostname; production cannot redirect authenticated model source to it.
+Report chat receives bounded prior conversation and can call only five read-only
+tools covering the outline, scalar summary, tables, series, and matrices. It cites
+the persisted fields used to answer. Report chat never receives model source.
+The Worker limits tool steps, persists completed turns, and reserves each
+provider request against the 100-message daily quota.
 
-The model receives conversation history and can read only these projections of persisted numerical data:
+## Operator reads
 
-- section/status/available-field outline;
-- scalar metrics, facts, assumptions, and warnings;
-- a bounded page from a named table;
-- a bounded page from a named series;
-- a bounded row/column window from a named matrix.
-
-It cannot read model source, call compute, run code, write D1, or mutate a report. The chat contract receives
-the persisted section names and completion states up front, requires the actual stored value to lead an
-answer, and treats internal field names as discovery metadata rather than user-facing prose. Exact evidence
-paths are rendered as compact, readable source badges while retaining the underlying path for inspection.
-Previously stored snake-case evidence labels are humanized at render time without mutating the retained
-conversation or changing inline code.
-The contract also prevents an EDA correlation screen from being presented as a global sensitivity ranking,
-prevents ANCOVA correlation contributions from being presented as causal or total-order effects, and
-requires all completed sensitivity sections to be inspected before declaring findings absent.
-Model Understanding receives bounded model source plus compact validated metadata, has a 240-to-360-word response contract and a bounded
-output budget, and D1 caches it by model hash, prompt version, provider, generator ID, and reviewer ID. Groq defaults to
-`openai/gpt-oss-20b` for the short brief, with one bounded `openai/gpt-oss-120b` generation fallback; a separate
-`openai/gpt-oss-120b` pass reviews and repairs the equation before persistence. Groq uses
-`openai/gpt-oss-120b` for report chat. Low reasoning effort avoids unnecessary latency and parallel tool calls
-are disabled because the report tools are intentionally serial and bounded. The Cloudflare option retains
-Llama 3.2 3B/1B for Model Understanding, a Llama 3.2 3B review pass, and GLM-4.7-Flash for report chat. Model Understanding has 12- and
-15-second generation deadlines, a 15-second review deadline, zero automatic SDK retries, and a 60-second single-flight lease; concurrent clients poll the one active generation. Only successful
-manual regenerations and successful report-chat answers enter the usage ledger. Chat messages and daily usage are
-persisted in D1, so an authenticated user can resume a report conversation on another device. Structured Worker
-logs record generator/reviewer model IDs, fallback use, outcome, duration, and output size without recording model source, prompts, or
-numerical artifacts.
+The authenticated method catalog is generated from the pinned Python plugin
+registry during development and checked in CI. Reading it does not start a
+Sandbox. Progress requests omit result payloads while a run is active. Project
+history loads summary rows and task states in batches. Full reports, exports,
+and terminal run records retain their existing numerical data.
 
 ## Data ownership and retention
 

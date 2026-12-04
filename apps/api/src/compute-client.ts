@@ -4,7 +4,6 @@ import { parseProgressLine } from "./compute-progress";
 import type { Env } from "./env";
 
 type ComputeOperation =
-  | "catalog"
   | "validate"
   | "execute"
   | "inspect-data"
@@ -31,7 +30,6 @@ interface ComputeFetchOptions {
 
 function operationFor(path: string): ComputeOperation {
   switch (path) {
-    case "/v1/catalog": return "catalog";
     case "/v1/validate": return "validate";
     case "/v1/execute": return "execute";
     case "/v1/data/inspect": return "inspect-data";

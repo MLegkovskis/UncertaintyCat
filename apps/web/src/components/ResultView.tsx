@@ -1,5 +1,5 @@
 import type { CustomSeriesRenderItem, EChartsOption } from "echarts";
-import { lazy, Suspense } from "react";
+import { lazy, memo, Suspense, useState } from "react";
 
 import type {
   AnalysisResult,
@@ -19,12 +19,14 @@ const EChart = lazy(() =>
   import("./EChart").then((module) => ({ default: module.EChart })),
 );
 
+const metricFormat = new Intl.NumberFormat("en-GB", { maximumSignificantDigits: 6 });
+
 function formatValue(value: unknown): string {
   if (typeof value === "number") {
     if (!Number.isFinite(value)) return String(value);
     if (value !== 0 && (Math.abs(value) < 0.001 || Math.abs(value) >= 100_000))
       return value.toExponential(4);
-    return new Intl.NumberFormat("en-GB", { maximumSignificantDigits: 6 }).format(value);
+    return metricFormat.format(value);
   }
   return String(value ?? "—");
 }
@@ -36,18 +38,34 @@ function tableValue(value: unknown): string | number | boolean | null {
   return JSON.stringify(value);
 }
 
+const TABLE_PAGE_SIZE = 25;
+
 function DataTable({ table }: { table: TableData }) {
+  const [page, setPage] = useState(0);
+  const lastPage = Math.max(0, Math.ceil(table.rows.length / TABLE_PAGE_SIZE) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const start = currentPage * TABLE_PAGE_SIZE;
+  const end = Math.min(start + TABLE_PAGE_SIZE, table.rows.length);
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr>{table.columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
+        <thead><tr>{table.columns.map((column, index) => <th scope="col" key={index}>{column}</th>)}</tr></thead>
         <tbody>
-          {table.rows.map((row, rowIndex) => (
-            <tr key={rowIndex}>{row.map((value, columnIndex) => <td key={`${rowIndex}-${columnIndex}`}>{formatValue(value)}</td>)}</tr>
+          {table.rows.slice(start, end).map((row, index) => (
+            <tr key={start + index}>{row.map((value, column) => <td key={column}>{String(value ?? "—")}</td>)}</tr>
           ))}
         </tbody>
       </table>
-      {table.truncated && <p className="table-note">Showing {table.rows.length.toLocaleString()} of {table.row_count.toLocaleString()} rows. The complete data remains available in the export.</p>}
+      {lastPage > 0 && (
+        <div className="table-pagination">
+          <button className="button secondary small" type="button" disabled={currentPage === 0}
+            onClick={() => setPage(currentPage - 1)}>Previous rows</button>
+          <span role="status">{start + 1}–{end} of {table.rows.length.toLocaleString()}</span>
+          <button className="button secondary small" type="button" disabled={currentPage === lastPage}
+            onClick={() => setPage(currentPage + 1)}>Next rows</button>
+        </div>
+      )}
+      {table.truncated && <p className="table-note">{table.rows.length.toLocaleString()} of {table.row_count.toLocaleString()} generated rows were retained.</p>}
     </div>
   );
 }
@@ -448,7 +466,7 @@ function SeriesChart({ series }: { series: Record<string, SeriesData> }) {
   );
 }
 
-export function ResultView({ result }: { result: AnalysisResult }) {
+export const ResultView = memo(function ResultView({ result }: { result: AnalysisResult }) {
   const metricEntries = Object.entries(result.payload.metrics);
   const hasSeries = Object.keys(result.payload.series).length > 0;
   return (
@@ -464,4 +482,4 @@ export function ResultView({ result }: { result: AnalysisResult }) {
       {result.assumptions.length > 0 && <details className="assumptions"><summary>Method assumptions and provenance</summary><ul>{result.assumptions.map((item) => <li key={item}>{item}</li>)}</ul><p>OpenTURNS {result.openturns_version} · Core {result.uq_core_version} · Seed {result.seed} · {formatValue(result.runtime.duration_ms)} ms</p></details>}
     </div>
   );
-}
+});

@@ -56,59 +56,28 @@ Unauthenticated session discovery returns `authenticated: false` with an empty o
 a guest cookie, project, quota ledger, or any other durable identity. The public homepage uses hard-coded
 descriptive examples and never receives executable source from the API.
 
-`DEV_AUTH_BYPASS=true` exists only in Wrangler configurations used by the isolated full-stack CI suite,
-where no human Cloudflare credential is available. Production configuration must omit it and use a strong
+`DEV_AUTH_BYPASS=true` exists only in Wrangler configurations used for loopback development. Production configuration must omit it and use a strong
 `BETTER_AUTH_SECRET`.
 
 ## AI boundary
 
-The deployment-selected Groq or Cloudflare model receives the question, up to 20 prior conversation messages, and outputs from five read-only tools
-covering the outline, scalar summary, bounded tables, series, and matrices. The system prompt forbids
-inventing or recalculating numbers, and numerical claims must cite an analysis key, field kind, and name.
-The model cannot run Python or mutate a report. This reduces, but does not eliminate, prompt-injection and
-misinterpretation risk; AI prose must remain visibly separate from numerical output.
+Report chat sends the user's question, up to 20 previous messages, and responses
+from five bounded read-only tools to OpenAI GPT-6.1 Terra. Tools select stored
+outlines, scalar summaries, tables, series, and matrices. Scientific claims must
+cite stored result fields. Chat has no access to the Python source or computation.
 
-Model Understanding is the sole AI boundary permitted to receive model source. For an authenticated owner,
-the Worker sends at most 32,000 characters of that model's private definition to the selected provider so it
-can render an explicitly labelled, approximate LaTeX interpretation. A separate bounded reviewer call then
-checks the candidate equation against the same source and validated facts, repairs semantic or KaTeX defects,
-and must pass deterministic heading, display-math, brace, spacing, length, and unsafe-content checks before the
-brief is persisted. Every display equation must also parse with the browser's pinned KaTeX version; invalid AI
-math is replaced by renderable equation metadata produced inside isolated validation. Both prompts treat source,
-comments, strings, and identifiers as untrusted data; forbid
-reproducing code or secrets; and separate the result from OpenTURNS evidence. Source is never logged, returned
-by the session endpoint, sent to report chat, or exposed on a public route. Authors must therefore avoid
-embedding credentials in model files, just as they would for any source stored in R2.
+An authenticated owner can request an optional Model Understanding brief. The
+Worker then sends at most 32,000 characters of that model's source and bounded
+validation facts to OpenAI. Source is treated as untrusted input in the prompt.
+The Worker checks the structured Zod response and KaTeX renderability, and clearly
+labels the approximate interpretation. OpenTURNS validation, method applicability,
+and numerical execution proceed independently of the brief.
 
-Inside the isolated validation boundary, a bounded AST projection also derives LaTeX from straight-line
-Python callbacks and OpenTURNS `SymbolicFunction` formulas. Procedural callbacks that cannot be reduced
-faithfully receive an exact formal input-output mapping; an authenticated author may additionally declare a
-bounded `model_equations` list for governing equations. This deterministic definition appears while the AI
-request is in flight only as private state and remains the fallback if interpretation fails. The UI reveals the
-validated facts, equation, AI brief, deterministic route, and enabled analyses atomically after the complete
-assessment succeeds. Reference models persist curated
-equations. The AI interpretation is explanatory and must not be treated as computed evidence. Report chat
-must resolve a stored field to its actual value before answering; citation
-tokens support that value rather than replacing it.
-The non-numerical report-section inventory is supplied to chat so it cannot overlook a completed analysis,
-but all numerical and ranking claims still require a bounded read-only tool result.
-
-The orchestration is provided by the MIT-licensed Vercel AI SDK with Zod schemas. Groq is the default through
-the official `@ai-sdk/groq` provider and `https://api.groq.com/openai/v1`; Cloudflare remains selectable through
-the pinned `workers-ai-provider` and an account binding. `AI_PROVIDER` is validated at deployment, only the
-selected adapter executes, and provider/generator/reviewer identity is included in the Model Understanding cache key.
-Only the bounded Model Understanding request receives Python source; neither adapter receives unrelated R2
-objects. Groq's key is a Worker secret and is never returned
-by session discovery, written to logs, or included in browser assets.
-Groq responses use a strict Zod-derived JSON schema and are rendered into Markdown by the Worker. The
-equation fields are parser-checked with pinned KaTeX before persistence. The equation reviewer may replace a
-valid primary interpretation, but reviewer failure cannot discard an
-already-valid primary response. Observability stores only a bounded diagnostic category, optional provider
-status code, and contract issue names; it never stores the prompt, model source, or generated narrative.
-
-`GROQ_BASE_URL` exists solely for the deterministic full-stack test provider. The Worker rejects it unless local
-authentication bypass is explicitly enabled, the scheme is plain HTTP, and the host is loopback. Production has
-no permitted custom-provider route.
+Both features use the fixed OpenAI Responses endpoint with provider-side storage
+disabled, bounded deadlines and output, and per-owner daily quotas. The Worker
+logs diagnostic categories and request metadata. Prompts, source, private result
+payloads, and provider credentials stay out of logs and public responses.
+Cached briefs are scoped to the immutable model version and prompt/model version.
 
 Canonical reference-model source is likewise authenticated data. The generated catalog is owned by the
 Worker and must never be imported into the web application bundle. Every web production build runs
@@ -145,7 +114,7 @@ and incident workflow.
 ## Secrets
 
 Real `.dev.vars` and environment files are ignored. The full-stack test configuration contains only
-non-secret synthetic values. In production use Cloudflare secrets for auth, OAuth, and `GROQ_API_KEY`. Never put secrets in
+non-secret synthetic values. In production use Cloudflare secrets for auth, OAuth, and `OPENAI_API_KEY`. Never put secrets in
 checked-in Wrangler configuration, model source, R2 custom metadata, logs, report bundles, or client-side
 environment variables.
 

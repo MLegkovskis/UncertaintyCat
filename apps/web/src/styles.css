@@ -2639,7 +2639,7 @@ tbody tr:hover td {
 .validated-studio {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(420px, 0.92fr);
-  align-items: stretch;
+  align-items: start;
   overflow: visible;
 }
 .studio-authoring {
@@ -2648,12 +2648,7 @@ tbody tr:hover td {
   border-right: 1px solid var(--line);
 }
 .understanding-pane {
-  height: 0;
-  min-height: 100%;
   min-width: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
   background: var(--panel-2);
 }
 .understanding-pane > header {
@@ -5566,4 +5561,51 @@ tbody tr:hover td {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.55;
+}
+
+.reference-selection {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.reference-selection p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.examples-browser > .button {
+  margin-top: 12px;
+}
+
+.assessment-details {
+  border-top: 1px solid var(--line);
+  padding: 14px 20px;
+}
+
+.assessment-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.studio-reference-search {
+  display: flex;
+  gap: 8px;
+  flex-direction: column;
+  margin-top: 12px;
+  max-width: 28rem;
+}
+
+.table-pagination {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px;
+}
+
+.table-pagination > span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }

@@ -37,7 +37,7 @@ export function RunPage() {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["run", runId],
-    queryFn: () => api.getRun(runId),
+    queryFn: () => api.getRun(runId, "progress"),
     refetchInterval: (state) =>
       state.state.status === "error" || (state.state.data && TERMINAL.has(state.state.data.run.status))
         ? false

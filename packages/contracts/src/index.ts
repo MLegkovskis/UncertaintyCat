@@ -299,6 +299,7 @@ export interface AnalysisResult {
 export interface AnalysisCatalogEntry {
   key: string;
   version: string;
+  result_schema_version: string;
   name: string;
   category: string;
   description: string;
@@ -328,7 +329,7 @@ export interface SessionPolicy {
   };
   providers: Array<"cloudflare">;
   ai: {
-    provider: "groq" | "cloudflare";
+    provider: "openai";
     configured: boolean;
     modelUnderstanding: { modelId: string; label: string };
     reportChat: { modelId: string; label: string };
@@ -784,15 +785,17 @@ export class ApiClient {
       method: "POST",
       body: JSON.stringify(input),
     });
-  listRuns = (projectId?: string, cursor?: string) => {
+  listRuns = (projectId?: string, cursor?: string, view?: "summary") => {
     const query = new URLSearchParams();
     if (projectId) query.set("projectId", projectId);
     if (cursor) query.set("cursor", cursor);
+    if (view) query.set("view", view);
     return this.request<{ runs: Run[]; nextCursor?: string | null }>(
       `/runs${query.size ? `?${query}` : ""}`,
     );
   };
-  getRun = (id: string) => this.request<{ run: Run }>(`/runs/${id}`);
+  getRun = (id: string, view?: "progress") =>
+    this.request<{ run: Run }>(`/runs/${id}${view ? "?view=progress" : ""}`);
   rerun = (id: string) =>
     this.request<{ run: Run }>(`/runs/${id}/rerun`, { method: "POST" });
   cancelRun = (id: string) =>

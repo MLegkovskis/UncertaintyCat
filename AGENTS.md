@@ -11,7 +11,7 @@
 
 - `uncertaintycat_core/`: framework-independent Python model validation, strict contracts, orchestration, and analysis plugins.
 - `services/compute/`: private FastAPI/CLI adapter used inside the Cloudflare Sandbox boundary.
-- `apps/api/`: Hono Cloudflare Worker, Better Auth, D1/R2/Queue ownership and lifecycle, exports, sharing, and the deployment-selectable Groq/Workers AI adapter.
+- `apps/api/`: Hono Cloudflare Worker, Better Auth, D1/R2/Queue ownership and lifecycle, exports, sharing, and the OpenAI Responses adapter.
 - `apps/web/`: React/Vite UI, route-level auth gate, project dashboard, direct-analysis workspace, reduction/surrogate/distribution studios, reports, and operator journeys.
 - `packages/contracts/`: shared Zod schemas, API client, types, and generated reference-model catalog.
 - `examples/`: canonical executable reference models used to generate the authenticated catalog.
@@ -25,7 +25,7 @@
 - Inspect `git status` and relevant diffs before editing. Preserve unrelated user changes and never reset the worktree.
 - Extend numerical capability through `uncertaintycat_core.plugins.base.AnalysisPlugin`; do not put algorithms in React or the Worker.
 - Prefer OpenTURNS APIs over parallel SciPy, scikit-learn, or handwritten implementations when OpenTURNS provides the relevant method.
-- A plugin change requires strict JSON output, applicability checks, deterministic fixed-seed evidence, a scientific benchmark, catalog registration, safe UI defaults, documentation/version updates, and a refreshed `docs/openturns-sync/evidence/<plugin>.json` manifest. Complexity tests must use a test-side oracle independent of the production estimator and cover the first rejected resource boundary plus the UI default at the maximum supported dimension.
+- A plugin change requires strict JSON output, applicability checks, deterministic fixed-seed evidence, a scientific benchmark, catalog registration and regenerated Worker catalog, safe UI defaults, documentation/version updates, and a refreshed `docs/openturns-sync/evidence/<plugin>.json` manifest. Complexity tests must use a test-side oracle independent of the production estimator and cover the first rejected resource boundary plus the UI default at the maximum supported dimension.
 - Validation must produce a recommendation for every registered plugin. Model-level incompatibilities and resource-safe configuration belong in the deterministic assessment, must disable the UI with an exact reason, and must be enforced again by core/Worker boundaries rather than trusted from React.
 - Long-running analyses must emit bounded, source-free progress phases. Persist progress per task; use indeterminate state for opaque OpenTURNS calls and never fabricate an exact percentage that the upstream algorithm does not expose.
 - Keep Python source and private artifacts out of logs, client bundles, report-chat prompts, and public routes. The sole AI exception is a bounded authenticated Model Understanding request that sends model source to the selected provider to produce a clearly labelled approximate LaTeX interpretation. Never commit secrets or real `.dev.vars` files.
@@ -39,6 +39,7 @@ Run focused tests while iterating, then the relevant gates before committing:
 
 ```bash
 npm run check:examples
+npm run check:catalog
 npm run check:scientific-change
 npm run typecheck
 npm run test:ts

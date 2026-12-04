@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { Component, lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { AuthenticatedRoute } from "./components/AuthenticatedRoute";
@@ -56,6 +56,29 @@ const OperatorProjectDetail = lazy(() =>
   })),
 );
 
+class PageRecovery extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="page narrow-page">
+        <div className="error-banner" role="alert">
+          <h1>This page could not load</h1>
+          <p>Reload to reopen the page. Saved models and runs are kept in your project.</p>
+          <button className="button secondary" type="button" onClick={() => window.location.reload()}>
+            Reload page
+          </button>
+        </div>
+      </div>
+    );
+  }
+}
+
 export function App() {
   const location = useLocation();
   const privatePage = (page: ReactNode) => (
@@ -63,9 +86,8 @@ export function App() {
   );
   return (
     <Shell>
-      <Suspense
-        fallback={<div className="route-loading">Loading workspace…</div>}
-      >
+      <PageRecovery key={location.pathname}>
+      <Suspense fallback={<div className="route-loading" role="status">Loading workspace…</div>}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route
@@ -152,6 +174,7 @@ export function App() {
           />
         </Routes>
       </Suspense>
+      </PageRecovery>
     </Shell>
   );
 }

@@ -10,6 +10,7 @@ Use the broader suites locally when changing their layers.
 npm ci
 uv sync --locked --extra dev --python 3.12
 npm run check:examples
+npm run check:catalog
 npm run check:scientific-change
 npm run typecheck
 npm run test:ts

@@ -3,7 +3,9 @@
 Dependabot groups security and routine minor and patch updates for the active npm,
 uv, GitHub Actions, and container dependencies. The OpenTURNS and OTMorris version
 pins follow the [scientific evaluation process](openturns-sync/README.md).
-The historical Streamlit environment lives on the archive branch.
+The Docker Python minor remains pinned while the locked scientific packages lack
+wheels for the next Python runtime. The historical Streamlit environment lives on
+the archive branch.
 
 Each pull request runs the required CI check and GitHub dependency review. Successful
 Dependabot runs trigger a separate job that verifies the signed bot commits, exact

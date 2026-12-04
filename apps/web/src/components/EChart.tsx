@@ -1,5 +1,5 @@
 import type { ECharts, EChartsOption } from "echarts";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useTheme } from "./Theme";
 
@@ -14,11 +14,12 @@ export function EChart({
 }) {
   const { theme } = useTheme();
   const element = useRef<HTMLDivElement>(null);
+  const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     let chart: ECharts | undefined;
     let observer: ResizeObserver | undefined;
     let cancelled = false;
-    void import("echarts").then((echarts) => {
+    void import("./echartsRuntime").then((echarts) => {
       if (cancelled || !element.current) return;
       chart = echarts.init(element.current, theme === "dark" ? "dark" : undefined, {
         renderer: "canvas",
@@ -35,6 +36,8 @@ export function EChart({
       });
       observer = new ResizeObserver(() => chart?.resize());
       observer.observe(element.current);
+    }).catch(() => {
+      if (!cancelled) setUnavailable(true);
     });
     return () => {
       cancelled = true;
@@ -49,6 +52,6 @@ export function EChart({
       style={{ height }}
       role="img"
       aria-label={ariaLabel}
-    />
+    >{unavailable && <p>Chart unavailable. Reload the page to try again.</p>}</div>
   );
 }

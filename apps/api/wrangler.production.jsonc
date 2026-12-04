@@ -13,7 +13,6 @@
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "upload_source_maps": true,
   "vars": {
-    "AI_PROVIDER": "groq",
     "BETTER_AUTH_URL": "https://uncertaintycat.com",
     "PUBLIC_WEB_ORIGIN": "https://uncertaintycat.com",
     "OPERATOR_EMAILS": "mlegkovskis@gmail.com",
@@ -25,7 +24,6 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/*", "!/assets/*"],
   },
-  "ai": { "binding": "AI" },
   "d1_databases": [
     {
       "binding": "DB",

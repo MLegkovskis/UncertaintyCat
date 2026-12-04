@@ -129,10 +129,10 @@ describe("authenticated application boundary", () => {
       identity: { ownerId: "", authenticated: false },
       providers: [],
       ai: {
-        provider: "groq",
+        provider: "openai",
         configured: false,
-        modelUnderstanding: { modelId: "openai/gpt-oss-20b" },
-        reportChat: { modelId: "openai/gpt-oss-120b" },
+        modelUnderstanding: { modelId: "gpt-6.1-terra" },
+        reportChat: { modelId: "gpt-6.1-terra" },
       },
     });
     expect(session.headers.get("set-cookie") ?? "").not.toContain(

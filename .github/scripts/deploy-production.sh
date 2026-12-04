@@ -15,13 +15,9 @@ is_current_main() {
 
 is_current_main || exit 0
 for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID BETTER_AUTH_SECRET \
-  CLOUDFLARE_ACCESS_CLIENT_ID CLOUDFLARE_ACCESS_CLIENT_SECRET; do
+  CLOUDFLARE_ACCESS_CLIENT_ID CLOUDFLARE_ACCESS_CLIENT_SECRET OPENAI_API_KEY; do
   : "${!name:?Missing production configuration}"
 done
-if [[ "${AI_PROVIDER:-groq}" == groq ]]; then
-  : "${GROQ_API_KEY:?Missing production AI key}"
-fi
-
 # Hash the checked-in inputs copied or used by the Linux amd64 image build.
 image=uncertaintycat-compute
 tag="$(git ls-tree -r "$GITHUB_SHA" -- .dockerignore LICENSE pyproject.toml uv.lock uncertaintycat_core services | sha256sum)"
@@ -47,9 +43,7 @@ trap 'rm -f "$secret_file"' EXIT
   printf 'BETTER_AUTH_SECRET=%s\n' "$BETTER_AUTH_SECRET"
   printf 'CLOUDFLARE_ACCESS_CLIENT_ID=%s\n' "$CLOUDFLARE_ACCESS_CLIENT_ID"
   printf 'CLOUDFLARE_ACCESS_CLIENT_SECRET=%s\n' "$CLOUDFLARE_ACCESS_CLIENT_SECRET"
-  if [[ "${AI_PROVIDER:-groq}" == groq ]]; then
-    printf 'GROQ_API_KEY=%s\n' "$GROQ_API_KEY"
-  fi
+  printf 'OPENAI_API_KEY=%s\n' "$OPENAI_API_KEY"
 } > "$secret_file"
 wrangler deploy --config wrangler.generated.jsonc --secrets-file "$secret_file"
 
@@ -58,6 +52,8 @@ for attempt in {1..12}; do
   if curl -fsS --max-time 8 "$origin/health" | jq -e --arg sha "$GITHUB_SHA" \
     '.status == "ok" and .revision == $sha' >/dev/null; then
     test "$(curl -sS --max-time 8 -o /dev/null -w '%{http_code}' "$origin/api/v1/projects")" = 401
+    curl -fsS --max-time 8 "$origin/api/v1/session" | jq -e '
+      .identity.authenticated == false and .ai.provider == "openai" and .ai.configured == true' >/dev/null
     echo "Verified production revision $GITHUB_SHA"
     exit 0
   fi

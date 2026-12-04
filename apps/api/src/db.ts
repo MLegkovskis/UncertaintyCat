@@ -52,6 +52,7 @@ interface RunRow {
 
 interface TaskRow {
   id: string;
+  run_id: string;
   analysis_key: string;
   plugin_version: string | null;
   config_json: string;
@@ -62,32 +63,79 @@ interface TaskRow {
   error_json: string | null;
 }
 
+const runColumns = `
+  r.id, r.project_id, r.model_version_id, r.surrogate_model_id, r.status, r.seed,
+  r.accuracy_profile, r.created_at, r.completed_at, p.name AS project_name,
+  m.display_name AS model_display_name, m.version AS model_version, m.source_kind,
+  reports.id AS report_id`;
+const runJoins = `
+  FROM runs r
+  JOIN projects p ON p.id = r.project_id
+  JOIN model_versions m ON m.id = r.model_version_id
+  LEFT JOIN reports ON reports.run_id = r.id`;
+const taskColumns = `
+  id, run_id, analysis_key, plugin_version, config_json, output_targets_json,
+  status, progress_json, error_json`;
+
 export async function loadOwnedRun(
   env: Env,
   runId: string,
   ownerId: string,
+  view: "full" | "progress" = "full",
 ): Promise<Run | null> {
   const run = await env.DB.prepare(
-    `SELECT r.id, r.project_id, r.model_version_id, r.surrogate_model_id, r.status, r.seed,
-            r.accuracy_profile, r.created_at, r.completed_at,
-            p.name AS project_name, m.display_name AS model_display_name,
-            m.version AS model_version, m.source_kind, reports.id AS report_id
-     FROM runs r
-     JOIN projects p ON p.id = r.project_id
-     JOIN model_versions m ON m.id = r.model_version_id
-     LEFT JOIN reports ON reports.run_id = r.id
-     WHERE r.id = ? AND r.owner_id = ?`,
-  )
-    .bind(runId, ownerId)
-    .first<RunRow>();
+    `SELECT ${runColumns} ${runJoins} WHERE r.id = ? AND r.owner_id = ?`,
+  ).bind(runId, ownerId).first<RunRow>();
   if (!run) return null;
+  const includeResults = view === "full" || !["queued", "running"].includes(run.status);
   const tasks = await env.DB.prepare(
-    `SELECT id, analysis_key, plugin_version, config_json, output_targets_json,
-            status, progress_json, result_json, error_json
+    `SELECT ${taskColumns}, ${includeResults ? "result_json" : "NULL AS result_json"}
      FROM analysis_tasks WHERE run_id = ? ORDER BY created_at`,
-  )
-    .bind(runId)
-    .all<TaskRow>();
+  ).bind(runId).all<TaskRow>();
+  return toRun(run, tasks.results);
+}
+
+export async function loadOwnedRunHistory(
+  env: Env,
+  ownerId: string,
+  projectId: string | undefined,
+  boundary: { id: string; created_at: string } | null,
+) {
+  const filters = ["r.owner_id = ?"];
+  const bindings = [ownerId];
+  if (projectId) {
+    filters.push("r.project_id = ?");
+    bindings.push(projectId);
+  }
+  if (boundary) {
+    filters.push("(r.created_at < ? OR (r.created_at = ? AND r.id < ?))");
+    bindings.push(boundary.created_at, boundary.created_at, boundary.id);
+  }
+  const rows = await env.DB.prepare(
+    `SELECT ${runColumns} ${runJoins}
+     WHERE ${filters.join(" AND ")} ORDER BY r.created_at DESC, r.id DESC LIMIT 51`,
+  ).bind(...bindings).all<RunRow>();
+  const page = rows.results.slice(0, 50);
+  if (!page.length) return { runs: [], nextCursor: null };
+
+  const ids = page.map((run) => run.id);
+  const tasks = await env.DB.prepare(
+    `SELECT ${taskColumns}, NULL AS result_json FROM analysis_tasks
+     WHERE run_id IN (${ids.map(() => "?").join(", ")}) ORDER BY created_at`,
+  ).bind(...ids).all<TaskRow>();
+  const tasksByRun = new Map<string, TaskRow[]>();
+  for (const task of tasks.results) {
+    const runTasks = tasksByRun.get(task.run_id);
+    if (runTasks) runTasks.push(task);
+    else tasksByRun.set(task.run_id, [task]);
+  }
+  return {
+    runs: page.map((run) => toRun(run, tasksByRun.get(run.id) ?? [])),
+    nextCursor: rows.results.length > 50 ? page.at(-1)!.id : null,
+  };
+}
+
+function toRun(run: RunRow, tasks: TaskRow[]): Run {
   return {
     id: run.id,
     reportId: run.report_id,
@@ -104,7 +152,7 @@ export async function loadOwnedRun(
     accuracyProfile: run.accuracy_profile,
     createdAt: run.created_at,
     completedAt: run.completed_at,
-    tasks: tasks.results.map((task) => ({
+    tasks: tasks.map((task) => ({
       id: task.id,
       analysisKey: task.analysis_key,
       pluginVersion: task.plugin_version,

@@ -390,6 +390,7 @@ Run focused tests while iterating, then the complete applicable gate using Node 
 
 ```bash
 npm run check:examples
+npm run check:catalog
 npm run check:scientific-change
 npm run typecheck
 npm run test:ts

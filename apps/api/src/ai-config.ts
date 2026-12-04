@@ -1,7 +1,5 @@
-export const MODEL_UNDERSTANDING_PROMPT_VERSION = "2.1.0";
-export const MODEL_UNDERSTANDING_PRIMARY_TIMEOUT_MS = 12_000;
-export const MODEL_UNDERSTANDING_FALLBACK_TIMEOUT_MS = 15_000;
-export const MODEL_UNDERSTANDING_REVIEW_TIMEOUT_MS = 15_000;
+export const MODEL_UNDERSTANDING_PROMPT_VERSION = "3.0.0";
+export const MODEL_UNDERSTANDING_TIMEOUT_MS = 25_000;
 export const REPORT_CHAT_TIMEOUT_MS = 45_000;
 export const MODEL_UNDERSTANDING_LEASE_MS = 60_000;
 
@@ -63,21 +61,4 @@ export function generationFailure(error: unknown) {
     providerStatusCode: statusCode,
     status: timedOut ? 504 : rateLimited ? 503 : 502,
   } as const;
-}
-
-export async function runSequentialFallback<T, TAttempt>(
-  attempts: readonly TAttempt[],
-  operation: (attempt: TAttempt, index: number) => Promise<T>,
-): Promise<{ result: T; attempt: TAttempt; index: number }> {
-  if (attempts.length === 0) throw new Error("No AI generation attempts configured.");
-  let lastError: unknown;
-  for (let index = 0; index < attempts.length; index += 1) {
-    const attempt = attempts[index]!;
-    try {
-      return { result: await operation(attempt, index), attempt, index };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError;
 }

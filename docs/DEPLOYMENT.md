@@ -1,6 +1,6 @@
 # Deployment runbook
 
-This is the production runbook for [uncertaintycat.com](https://uncertaintycat.com). The application is delivered as one Cloudflare Worker origin with React assets, Hono APIs, Better Auth, D1, R2, Queues, a selectable Groq/Workers AI adapter, and Cloudflare Sandbox compute.
+This is the production runbook for [uncertaintycat.com](https://uncertaintycat.com). The application is delivered as one Cloudflare Worker origin with React assets, Hono APIs, Better Auth, D1, R2, Queues, an OpenAI Responses adapter, and Cloudflare Sandbox compute.
 
 ## Production topology
 
@@ -10,7 +10,7 @@ This is the production runbook for [uncertaintycat.com](https://uncertaintycat.c
 - R2: immutable Python source, original private datasets, and promoted OpenTURNS XML artifacts.
 - Queue and dead-letter queue: analysis-task delivery and retry exhaustion.
 - Per-run Cloudflare Sandbox container: Python/OpenTURNS compute with egress disabled.
-- AI adapter: Groq by default for Model Understanding and report explanations, with the Workers AI binding retained as a deployment-selectable fallback.
+- AI adapter: OpenAI GPT-6.1 Terra for optional Model Understanding and report chat.
 
 The public shell advertises the cat brand through a stable 96 x 96 PNG favicon, a multi-size ICO fallback,
 an Apple touch icon, and a web-app manifest. The PNG is deliberately the primary `rel="icon"` because it
@@ -39,38 +39,24 @@ Sign-in is a same-tab redirect, not a popup. Each public/private sign-in entry p
 
 ## GitHub configuration
 
-Required production secrets:
-
-- `CLOUDFLARE_API_TOKEN`;
-- `BETTER_AUTH_SECRET` with at least 32 random bytes;
-- `CLOUDFLARE_ACCESS_CLIENT_ID`;
-- `CLOUDFLARE_ACCESS_CLIENT_SECRET`;
-- `GROQ_API_KEY` when `AI_PROVIDER=groq` (the current default).
-
-Required repository variables:
-
-- `CLOUDFLARE_ACCOUNT_ID`;
-- `CLOUDFLARE_D1_DATABASE_ID`;
-- `AI_PROVIDER`, exactly `groq` or `cloudflare` (unset also defaults to `groq`).
-
-Non-secret production origins, the default provider, and the Access issuer are checked into `apps/api/wrangler.production.jsonc`. The same configuration defines `OPERATOR_EMAILS`, a comma-separated allowlist for the owner-only operations view. Add or remove operators only as an explicit authorization change, use verified Cloudflare identity email addresses, and redeploy through the exact-SHA main workflow. `.github/scripts/prepare-cloudflare-config.mjs` creates an ignored deployment config containing the repository-provided D1 ID and validates the provider variable. Secrets are passed to Wrangler through an ephemeral permission-restricted file and removed in an `always()` step.
-
-Configure Groq without printing the key:
+Required secrets in the GitHub production environment are CLOUDFLARE_API_TOKEN,
+BETTER_AUTH_SECRET, CLOUDFLARE_ACCESS_CLIENT_ID, CLOUDFLARE_ACCESS_CLIENT_SECRET,
+and OPENAI_API_KEY. The repository deployment variables are CLOUDFLARE_ACCOUNT_ID
+and CLOUDFLARE_D1_DATABASE_ID. Set the OpenAI key through standard input.
 
 ```bash
-gh secret set GROQ_API_KEY < /secure/path/to/groq.txt
-gh variable set AI_PROVIDER --body groq
+gh secret set OPENAI_API_KEY --env production < /secure/path/to/openai-key.txt
 ```
 
-To return to the Cloudflare models, set `gh variable set AI_PROVIDER --body cloudflare` and redeploy an exact successful `main` SHA. Switching back requires no code change; the Workers AI binding remains deployed. Model Understanding cache keys include provider, generator ID, and reviewer ID, so a switch cannot reuse prose produced by the previous provider.
+The production Wrangler configuration defines the app origins, Access issuer,
+and verified-email operator allowlist. The deployment creates an ignored config
+with the D1 binding, release SHA, and compute image reference. The workflow uses
+a scoped Cloudflare token and a temporary permission-restricted Worker secrets file.
 
-The deployment token should remain scoped to the UncertaintyCat Cloudflare account/zone and only the Workers Scripts, Containers, D1, R2, Queues, Workers AI, and Workers Routes capabilities needed by the workflow. Never store the global API key in GitHub or the Worker.
-
-Workers Logs are enabled at a 100% head sample rate. AI generation events contain request/record IDs, provider, model ID,
-outcome, wall time, and output length only; they deliberately exclude prompts, model source, and persisted numerical
-evidence. Groq uses `openai/gpt-oss-20b` for concise Model Understanding generation, `openai/gpt-oss-120b` for its independent equation review and generation fallback, and `openai/gpt-oss-120b` for grounded report tool use; see Groq's [model catalog](https://console.groq.com/docs/models), [OpenAI-compatible endpoint](https://console.groq.com/docs/openai), and [local tool-calling guide](https://console.groq.com/docs/tool-use/local-tool-calling). Model Understanding requests should normally complete in a few seconds. Its primary/fallback generation attempts
-have 12- and 15-second deadlines and each review attempt has a 15-second deadline; exhausting them becomes an explicit retryable 504 and is not charged to the
-successful-regeneration quota.
+AI uses the OpenAI Responses API with provider-side storage disabled. Logs record
+request IDs, model, duration, and diagnostic categories. The Worker enforces daily
+request quotas and bounds model output and report tool calls. The production smoke
+check confirms that both authentication discovery and OpenAI configuration are live.
 
 ## Automatic delivery
 

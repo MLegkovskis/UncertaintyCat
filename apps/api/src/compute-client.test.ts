@@ -9,7 +9,6 @@ vi.mock("@cloudflare/sandbox", () => ({ getSandbox: vi.fn() }));
 
 describe("production Sandbox endpoint dispatch", () => {
   it.each([
-    ["/v1/catalog", "catalog"],
     ["/v1/validate", "validate"],
     ["/v1/execute", "execute"],
     ["/v1/data/inspect", "inspect-data"],

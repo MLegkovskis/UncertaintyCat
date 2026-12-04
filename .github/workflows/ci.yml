@@ -54,6 +54,7 @@ jobs:
           base="${BASE_SHA:-HEAD^}"
           if [[ "$base" =~ ^0+$ ]]; then base=HEAD^; fi
           uv run --no-sync python scripts/generate_example_catalog.py --check
+          uv run --no-sync python scripts/generate_analysis_catalog.py --check
           uv run --no-sync python scripts/check_scientific_change.py --base "$base"
           uv run --no-sync pytest -q tests/core/test_contracts.py tests/integration/test_compute_cli.py
       - name: Reject newly introduced high-severity dependencies
@@ -92,6 +93,5 @@ jobs:
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           CLOUDFLARE_ACCESS_CLIENT_ID: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_ID }}
           CLOUDFLARE_ACCESS_CLIENT_SECRET: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_SECRET }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: bash .github/scripts/deploy-production.sh

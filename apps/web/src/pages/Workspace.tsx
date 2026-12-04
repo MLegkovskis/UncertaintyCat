@@ -4,7 +4,6 @@ import CodeMirror from "@uiw/react-codemirror";
 import type {
   AnalysisCatalogEntry,
   ExampleCatalogEntry,
-  ModelUnderstanding,
   ModelVersion,
 } from "@uncertaintycat/contracts";
 import { boundedSubsetConfigSchema, subsetSamplingIncompatibility } from "@uncertaintycat/contracts";
@@ -26,7 +25,7 @@ import {
   ScanSearch,
   Waves,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -35,8 +34,7 @@ import {
 } from "react-router-dom";
 
 import { ANALYSIS_DEFAULTS, analysisConfig, type ReliabilityMethod } from "../analysisConfig";
-import { api, readTextStream } from "../api";
-import { Markdown } from "../components/Markdown";
+import { api } from "../api";
 import { ProjectNav } from "../components/ProjectNav";
 import {
   buildSymbolicModel,
@@ -52,42 +50,9 @@ import { EmptyState } from "../components/Status";
 import { useTheme } from "../components/Theme";
 
 type AuthorMode = "source" | "builder";
-type ModelUnderstandingStatus =
-  | "loading"
-  | "streaming"
-  | "waiting"
-  | "ready"
-  | "failed";
-
-const MODEL_UNDERSTANDING_CLIENT_TIMEOUT_MS = 50_000;
-const MODEL_UNDERSTANDING_POLL_MS = 750;
-
-function abortableDelay(milliseconds: number, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new DOMException("The request was aborted.", "AbortError"));
-      return;
-    }
-    const onAbort = () => {
-      window.clearTimeout(timeout);
-      reject(new DOMException("The request was aborted.", "AbortError"));
-    };
-    const timeout = window.setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, milliseconds);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
-function modelUnderstandingError(caught: unknown) {
-  if (caught instanceof DOMException && caught.name === "AbortError") {
-    return "The model explanation did not finish within 50 seconds. Please retry.";
-  }
-  return caught instanceof Error
-    ? caught.message
-    : "Model Understanding could not be completed. Please retry.";
-}
+const ModelMarkdown = lazy(() => import("../components/Markdown").then(
+  ({ Markdown }) => ({ default: Markdown }),
+));
 
 const SCALAR_ANALYSES = new Set([
   "ancova",
@@ -496,6 +461,9 @@ function ReferenceExamples({
   onSelect: (example: ExampleCatalogEntry) => void;
 }) {
   const [search, setSearch] = useState("");
+  const [browsing, setBrowsing] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const selected = examples.find((example) => example.id === selectedId);
   const needle = search.trim().toLocaleLowerCase();
   const visible = examples.filter(
     (example) =>
@@ -503,6 +471,12 @@ function ReferenceExamples({
       `${example.title} ${example.domain} ${example.summary}`
         .toLocaleLowerCase()
         .includes(needle),
+  );
+  if (selected && !browsing) return (
+    <div className="examples-toolbar reference-selection">
+      <div><strong>{selected.title}</strong><p>{selected.domain} · {selected.inputDimension} inputs</p></div>
+      <button className="button secondary small" type="button" onClick={() => setBrowsing(true)}>Change reference model</button>
+    </div>
   );
   return (
     <div className="examples-browser">
@@ -522,11 +496,15 @@ function ReferenceExamples({
         </label>
       </div>
       <div className="examples-grid">
-        {visible.map((example) => (
+        {(showAll || needle ? visible : visible.slice(0, 6)).map((example) => (
           <button
             className={`example-card ${example.id === selectedId ? "selected" : ""}`}
             key={example.id}
-            onClick={() => onSelect(example)}
+            onClick={() => {
+              onSelect(example);
+              setSearch("");
+              setBrowsing(false);
+            }}
           >
             <span>{example.domain}</span>
             <strong>{example.title}</strong>
@@ -535,6 +513,11 @@ function ReferenceExamples({
           </button>
         ))}
       </div>
+      {!needle && visible.length > 6 && (
+        <button className="button secondary small" type="button" onClick={() => setShowAll((current) => !current)}>
+          {showAll ? "Show fewer models" : `Browse all ${visible.length} models`}
+        </button>
+      )}
       {visible.length === 0 && (
         <p role="status">No reference models match this search. Try a model name or engineering domain.</p>
       )}
@@ -542,359 +525,111 @@ function ReferenceExamples({
   );
 }
 
-function ModelValidationPendingPane({
-  aiModelLabel,
-}: {
-  aiModelLabel: string;
-}) {
+function ModelExplanation({ modelId, label }: { modelId: string; label: string }) {
+  const [requestedBrief, setRequestedBrief] = useState<string>();
+  const cached = useQuery({
+    queryKey: ["model-understanding", modelId],
+    queryFn: () => api.getModelUnderstanding(modelId),
+    refetchInterval: ({ state }) => {
+      const brief = state.data?.understanding;
+      return brief?.status === "generating" && Date.now() - Date.parse(brief.updatedAt) < 65_000
+        ? 1_500 : false;
+    },
+  });
+  const brief = cached.data?.understanding;
+  const content = requestedBrief ?? brief?.content;
+  const waiting = brief?.status === "generating" && Date.now() - Date.parse(brief.updatedAt) < 65_000;
+  const generation = useMutation({
+    mutationFn: async (regenerate: boolean) => {
+      const response = await fetch(`/api/v1/model-versions/${modelId}/understanding`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ regenerate }),
+        signal: AbortSignal.timeout(35_000),
+      });
+      if (response.status === 202) return undefined;
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+        throw new Error(body?.error?.message ?? "The explanation service is temporarily unavailable.");
+      }
+      const text = await response.text();
+      if (!text.trim()) throw new Error("The explanation service returned an empty brief.");
+      return text;
+    },
+    onSuccess: (text) => {
+      setRequestedBrief(text);
+      void cached.refetch();
+    },
+  });
+  const generating = generation.isPending || waiting;
   return (
-    <aside
-      className="understanding-pane validation-pending-pane"
-      aria-label="Model Understanding"
-      aria-busy="true"
-    >
-      <header>
-        <div>
-          <span className="section-kicker">Validation &amp; explanation</span>
-          <h2>Model Understanding</h2>
-        </div>
-        <small>{aiModelLabel}</small>
-      </header>
-      <section className="validation-pending" role="status" aria-live="polite">
-        <div className="validation-loader" aria-hidden="true">
-          <span />
-          <span />
-          <ScanSearch />
-        </div>
-        <div>
-          <strong>Your model is being validated and assessed…</strong>
-          <p>
-            OpenTURNS validation, equation interpretation, the model brief,
-            and workflow recommendation are completing as one assessment.
-          </p>
-        </div>
-        <ol aria-label="Validation progress">
-          <li className="active">Numerical validation</li>
-          <li className="active">Equation &amp; model brief</li>
-          <li className="active">Analysis readiness</li>
-        </ol>
-        <small>
-          Results and analyses remain locked until the complete assessment is
-          ready.
-        </small>
-      </section>
-    </aside>
+    <section className="understanding-narrative">
+      <p className="ai-interpretation-notice">
+        Generating a brief sends a bounded copy of this model's Python definition to {label}.
+        Verify any interpreted equation against the saved source before engineering use.
+      </p>
+      {content && <Suspense fallback={<p role="status">Rendering model brief…</p>}><ModelMarkdown>{content}</ModelMarkdown></Suspense>}
+      {generating && <p role="status">Generating the AI brief…</p>}
+      {generation.isError || (!generating && !content && brief?.status === "failed") ? (
+        <p role="alert">{generation.error?.message ?? "The explanation could not be completed. Try again."}</p>
+      ) : null}
+      <button className="button secondary small" type="button"
+        disabled={cached.isPending || generating} onClick={() => generation.mutate(Boolean(content))}>
+        {content ? "Regenerate AI brief" : "Generate AI brief"}
+      </button>
+    </section>
   );
 }
 
-function ModelAssessmentFailurePane({
-  aiModelLabel,
-  error,
-  onRetry,
-}: {
-  aiModelLabel: string;
-  error: string;
-  onRetry: () => void;
-}) {
-  return (
-    <aside className="understanding-pane" aria-label="Model Understanding">
-      <header>
-        <div>
-          <span className="section-kicker">Validation &amp; explanation</span>
-          <h2>Model Understanding</h2>
-        </div>
-        <small>{aiModelLabel}</small>
-      </header>
-      <section className="understanding-narrative" role="alert">
-        <h3>Assessment incomplete</h3>
-        <p>{error}</p>
-        <p>
-          No numerical facts, recommendation, or analyses are released until
-          the complete assessment succeeds.
-        </p>
-        <div className="understanding-actions">
-          <button className="button secondary small" onClick={onRetry}>
-            Retry
-          </button>
-        </div>
-      </section>
-    </aside>
-  );
-}
-
-function ModelUnderstandingPane({
+function ModelAssessmentPane({
   model,
   projectId,
-  aiModelLabel,
-  onStatusChange,
+  explanationLabel,
 }: {
   model: ModelVersion;
   projectId: string;
-  aiModelLabel: string;
-  onStatusChange: (modelId: string, status: ModelUnderstandingStatus) => void;
+  explanationLabel?: string;
 }) {
-  const [content, setContent] = useState("");
-  const [status, setStatus] =
-    useState<ModelUnderstandingStatus>("loading");
-  const [error, setError] = useState<string>();
-  const activeRequest = useRef<AbortController | undefined>(undefined);
+  const [openedExplanation, setOpenedExplanation] = useState(false);
   const assessment = model.assessment;
-
-  const fetchUnderstanding = useCallback(
-    async (signal: AbortSignal) => {
-      const response = await fetch(
-        `/api/v1/model-versions/${model.id}/understanding`,
-        { credentials: "include", signal },
-      );
-      if (!response.ok) {
-        const body = (await response.json().catch(() => ({}))) as {
-          error?: { message?: string };
-        };
-        throw new Error(
-          body.error?.message ?? "Model Understanding is unavailable.",
-        );
-      }
-      return (await response.json()) as {
-        understanding: ModelUnderstanding | null;
-      };
-    },
-    [model.id],
-  );
-
-  const waitForCompletion = useCallback(
-    async (signal: AbortSignal) => {
-      setStatus("waiting");
-      while (!signal.aborted) {
-        await abortableDelay(MODEL_UNDERSTANDING_POLL_MS, signal);
-        const { understanding } = await fetchUnderstanding(signal);
-        if (understanding?.status === "succeeded" && understanding.content) {
-          setContent(understanding.content);
-          setStatus("ready");
-          return;
-        }
-        if (understanding?.status === "failed") {
-          throw new Error(
-            "The model explanation could not be completed. Please retry.",
-          );
-        }
-      }
-    },
-    [fetchUnderstanding],
-  );
-
-  const generate = useCallback(
-    async (regenerate: boolean) => {
-      activeRequest.current?.abort();
-      const controller = new AbortController();
-      activeRequest.current = controller;
-      const timeout = window.setTimeout(
-        () => controller.abort(),
-        MODEL_UNDERSTANDING_CLIENT_TIMEOUT_MS,
-      );
-      setContent("");
-      setError(undefined);
-      setStatus("streaming");
-      try {
-        const response = await fetch(
-          `/api/v1/model-versions/${model.id}/understanding`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({ regenerate }),
-            signal: controller.signal,
-          },
-        );
-        if (response.status === 202) {
-          await waitForCompletion(controller.signal);
-          return;
-        }
-        if (!response.ok) {
-          const body = (await response.json().catch(() => ({}))) as {
-            error?: { message?: string };
-          };
-          throw new Error(
-            body.error?.message ?? "Model Understanding is unavailable.",
-          );
-        }
-        let receivedContent = false;
-        await readTextStream(response, (chunk) => {
-          receivedContent ||= Boolean(chunk);
-          setContent((current) => current + chunk);
-        });
-        if (!receivedContent) {
-          throw new Error("The AI provider returned an empty explanation.");
-        }
-        setStatus("ready");
-      } catch (caught) {
-        setError(modelUnderstandingError(caught));
-        setStatus("failed");
-      } finally {
-        window.clearTimeout(timeout);
-        if (activeRequest.current === controller) {
-          activeRequest.current = undefined;
-        }
-      }
-    },
-    [model.id, waitForCompletion],
-  );
-
-  const pollActiveGeneration = useCallback(async () => {
-    activeRequest.current?.abort();
-    const controller = new AbortController();
-    activeRequest.current = controller;
-    const timeout = window.setTimeout(
-      () => controller.abort(),
-      MODEL_UNDERSTANDING_CLIENT_TIMEOUT_MS,
-    );
-    setError(undefined);
-    try {
-      await waitForCompletion(controller.signal);
-    } catch (caught) {
-      setError(modelUnderstandingError(caught));
-      setStatus("failed");
-    } finally {
-      window.clearTimeout(timeout);
-      if (activeRequest.current === controller) {
-        activeRequest.current = undefined;
-      }
-    }
-  }, [waitForCompletion]);
-
-  useEffect(() => {
-    let active = true;
-    void api
-      .getModelUnderstanding(model.id)
-      .then(({ understanding }) => {
-        if (!active) return;
-        if (understanding?.status === "succeeded" && understanding.content) {
-          setContent(understanding.content);
-          setStatus("ready");
-        } else if (understanding?.status === "generating") {
-          void pollActiveGeneration();
-        } else {
-          void generate(false);
-        }
-      })
-      .catch((caught) => {
-        if (!active) return;
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "Model Understanding is unavailable.",
-        );
-        setStatus("failed");
-      });
-    return () => {
-      active = false;
-      activeRequest.current?.abort();
-    };
-  }, [generate, model.id, pollActiveGeneration]);
-
-  useEffect(() => {
-    onStatusChange(model.id, status);
-  }, [model.id, onStatusChange, status]);
-
-  if (status !== "ready") {
-    if (status === "failed") {
-      return (
-        <ModelAssessmentFailurePane
-          aiModelLabel={aiModelLabel}
-          error={error ?? "Model Understanding could not be completed."}
-          onRetry={() => void generate(false)}
-        />
-      );
-    }
-    return <ModelValidationPendingPane aiModelLabel={aiModelLabel} />;
-  }
-
   return (
-    <aside className="understanding-pane" aria-label="Model Understanding">
+    <aside className="understanding-pane" aria-label="Model assessment">
       <header>
-        <div>
-          <span className="section-kicker">Validation &amp; explanation</span>
-          <h2>Model Understanding</h2>
-        </div>
-        <small>{aiModelLabel}</small>
-      </header>
-      <section className="validation-facts">
         <div className="validation-success">
           <Check />
           <div>
             <strong>Model validated</strong>
-            <span>
-              {model.metadata.input_dimension} inputs →{" "}
-              {model.metadata.output_dimension} outputs · OpenTURNS{" "}
-              {model.metadata.openturns_version}
-            </span>
+            <span>{model.metadata.input_dimension} inputs · {model.metadata.output_dimension} outputs · OpenTURNS {model.metadata.openturns_version}</span>
           </div>
         </div>
-        <h3>Deterministic validation facts</h3>
-        <dl>
-          <div>
-            <dt>Shape</dt>
-            <dd>
-              {model.metadata.input_dimension} inputs →{" "}
-              {model.metadata.output_dimension} outputs
-            </dd>
-          </div>
-          <div>
-            <dt>Function</dt>
-            <dd>{model.metadata.function_type ?? model.sourceKind}</dd>
-          </div>
-          <div>
-            <dt>Dependence</dt>
-            <dd>
-              {model.metadata.dependent_inputs
-                ? model.metadata.copula
-                : "Independent"}
-            </dd>
-          </div>
-          <div>
-            <dt>Projected direct cost</dt>
-            <dd>
-              {Math.round(
-                assessment?.profile.projected_1000_evaluation_runtime_ms ?? 0,
-              ).toLocaleString()}{" "}
-              ms / 1,000
-            </dd>
-          </div>
-        </dl>
-        {assessment?.profile.pilot_outputs.map((output) => (
-          <div className="pilot-strip" key={output.output_index}>
-            <strong>{output.output_name}</strong>
-            <span>mean {output.mean.toPrecision(4)}</span>
-            <span>σ {output.standard_deviation.toPrecision(4)}</span>
-            <span>
-              5–95% {output.quantile_05.toPrecision(4)} to{" "}
-              {output.quantile_95.toPrecision(4)}
-            </span>
-          </div>
-        ))}
-      </section>
-      <section
-        className="understanding-narrative"
-        aria-live="polite"
-      >
-        <h3>
-          Model brief <small>generated by {aiModelLabel}</small>
-        </h3>
-        <p className="ai-interpretation-notice">
-          The rendered equation and narrative are AI-interpreted from the
-          authenticated Python definition. Verify them against the retained
-          source before engineering use.
-        </p>
-        <Markdown>{content}</Markdown>
-        <div className="understanding-actions">
-          <button
-            className="button secondary small"
-            onClick={() => void generate(true)}
-          >
-            Regenerate
-          </button>
-        </div>
-      </section>
+      </header>
       <WorkflowAssessment model={model} projectId={projectId} compact />
+      <details className="assessment-details">
+        <summary>Validation facts and pilot results</summary>
+        <section className="validation-facts">
+          <dl>
+            <div><dt>Function</dt><dd>{model.metadata.function_type ?? model.sourceKind}</dd></div>
+            <div><dt>Input dependence</dt><dd>{model.metadata.dependent_inputs ? model.metadata.copula : "Independent"}</dd></div>
+          </dl>
+          {assessment?.profile.pilot_outputs.map((output) => (
+            <div className="pilot-strip" key={output.output_index}>
+              <strong>{output.output_name}</strong>
+              <span>mean {output.mean.toPrecision(4)}</span>
+              <span>σ {output.standard_deviation.toPrecision(4)}</span>
+              <span>5–95% {output.quantile_05.toPrecision(4)} to {output.quantile_95.toPrecision(4)}</span>
+            </div>
+          ))}
+        </section>
+      </details>
+      {explanationLabel && (
+        <details className="assessment-details" onToggle={(event) => {
+          if (event.currentTarget.open) setOpenedExplanation(true);
+        }}>
+          <summary>Model Understanding · optional AI brief</summary>
+          {openedExplanation && <ModelExplanation modelId={model.id} label={explanationLabel} />}
+        </details>
+      )}
     </aside>
   );
 }
@@ -1004,6 +739,7 @@ export function Workspace() {
   const requestedExampleId = searchParams.get("example") ?? "";
   const requestedNext = searchParams.get("next") ?? "";
   const requestedSurrogateId = searchParams.get("surrogate") ?? "";
+  const editRetainedModel = searchParams.get("edit") === "1";
   const handoffCount = [sourceModelId, dataFitId, requestedExampleId].filter(Boolean).length;
   const [handoffReady, setHandoffReady] = useState(handoffCount === 0);
   const [handoffError, setHandoffError] = useState<string>();
@@ -1055,10 +791,6 @@ export function Workspace() {
     copula: { kind: "independent", correlation: identityCorrelation(2) },
   }));
   const [savedModel, setSavedModel] = useState<ModelVersion>();
-  const [understandingState, setUnderstandingState] = useState<{
-    modelId: string;
-    status: ModelUnderstandingStatus;
-  }>();
   const [selected, setSelected] = useState<string[]>([
     "monte_carlo",
     "eda",
@@ -1088,7 +820,6 @@ export function Workspace() {
   const invalidateDefinition = () => {
     authoringRevision.current += 1;
     setSavedModel(undefined);
-    setUnderstandingState(undefined);
     setAnalysisSurrogateId("");
     setError(undefined);
   };
@@ -1096,24 +827,7 @@ export function Workspace() {
   const activeProjectId = routeProjectId ?? "";
   const activeProject = projects.find((item) => item.id === activeProjectId);
   const examples = examplesQuery.data?.examples ?? [];
-  const activeUnderstandingStatus =
-    savedModel && understandingState?.modelId === savedModel.id
-      ? understandingState.status
-      : "loading";
-  const modelAssessmentReady =
-    Boolean(savedModel) && activeUnderstandingStatus === "ready";
-  const modelAssessmentFailed =
-    Boolean(savedModel) && activeUnderstandingStatus === "failed";
-  const handleUnderstandingStatus = useCallback(
-    (modelId: string, status: ModelUnderstandingStatus) => {
-      setUnderstandingState((current) =>
-        current?.modelId === modelId && current.status === status
-          ? current
-          : { modelId, status },
-      );
-    },
-    [],
-  );
+  const modelAssessmentReady = Boolean(savedModel);
   const definitionQuery = useQuery({
     queryKey: ["model-definition", sourceModelId],
     queryFn: () => api.getModelDefinition(sourceModelId),
@@ -1149,19 +863,17 @@ export function Workspace() {
   useEffect(() => {
     const definition = definitionQuery.data?.definition;
     if (!definition || handoffReady || handoffCount !== 1) return;
+    const retained = definition.modelVersion;
+    const reuse = !editRetainedModel && retained.projectId === activeProjectId && Boolean(retained.assessment);
     setSource(definition.source);
     setMode("source");
-    setModelName(
-      requestedSurrogateId
-        ? definition.modelVersion.displayName
-        : `${definition.modelVersion.displayName} copy`,
-    );
+    setModelName(reuse ? retained.displayName : `${retained.displayName} copy`);
     setModelNameEdited(true);
-    setParentVersionId(definition.modelVersion.id);
-    setSavedModel(requestedSurrogateId ? definition.modelVersion : undefined);
+    setParentVersionId(retained.id);
+    setSavedModel(reuse ? retained : undefined);
     setAnalysisSurrogateId(requestedSurrogateId);
     setHandoffReady(true);
-  }, [definitionQuery.data, handoffCount, handoffReady, requestedSurrogateId]);
+  }, [activeProjectId, definitionQuery.data, editRetainedModel, handoffCount, handoffReady, requestedSurrogateId]);
   useEffect(() => {
     if (!dataFitId || handoffReady || handoffCount !== 1) return;
     try {
@@ -1319,8 +1031,7 @@ export function Workspace() {
     onMutate: () => {
       setError(undefined);
       setSavedModel(undefined);
-      setUnderstandingState(undefined);
-      return { revision: authoringRevision.current };
+        return { revision: authoringRevision.current };
     },
     onSuccess: ({ modelVersion }, _variables, context) => {
       const modelsKey = ["models", modelVersion.projectId];
@@ -1345,9 +1056,7 @@ export function Workspace() {
         setError(caught instanceof Error ? caught.message : "Validation failed.");
     },
   });
-  const modelAssessmentPending =
-    saveModel.isPending ||
-    (Boolean(savedModel) && !modelAssessmentReady && !modelAssessmentFailed);
+  const modelAssessmentPending = saveModel.isPending;
   const analysisComposerLocked = !modelAssessmentReady;
   const subsetReason = savedModel
     ? subsetSamplingIncompatibility(savedModel.assessment, outputTarget)
@@ -1561,9 +1270,8 @@ export function Workspace() {
                   Validation first derives closed-form LaTeX from straight-line
                   Python expressions. Models with loops or numerical solvers
                   still receive an exact <code>y = f(x)</code> fallback. The
-                  authenticated Model Understanding request then sends a bounded
-                  copy of this model definition to the configured AI provider for
-                  a clearly labelled LaTeX interpretation. You can also declare a
+                  optional Model Understanding brief can provide a labelled
+                  AI interpretation. You can also declare a
                   bounded <code>model_equations</code> list for procedural governing
                   equations.
                 </p>
@@ -1586,17 +1294,8 @@ export function Workspace() {
                   <div>
                     <strong>Validation and assessment in progress</strong>
                     <small>
-                      The complete numerical and explanatory assessment will
-                      appear together.
+                      OpenTURNS is evaluating the model in an isolated compute session.
                     </small>
-                  </div>
-                </>
-              ) : modelAssessmentFailed ? (
-                <>
-                  <span className="idle-dot" />
-                  <div>
-                    <strong>Assessment incomplete</strong>
-                    <small>Retry Model Understanding in the adjacent panel.</small>
                   </div>
                 </>
               ) : !savedModel ? (
@@ -1634,22 +1333,17 @@ export function Workspace() {
         </fieldset>
         </div>
         {saveModel.isPending ? (
-          <ModelValidationPendingPane
-            aiModelLabel={
-              sessionQuery.data?.ai?.modelUnderstanding.label ??
-              "Configured AI provider"
-            }
-          />
+          <aside className="understanding-pane" role="status" aria-busy="true">
+            <div className="validation-facts">OpenTURNS is checking the model and its analysis options…</div>
+          </aside>
         ) : savedModel ? (
-          <ModelUnderstandingPane
+          <ModelAssessmentPane
             key={savedModel.id}
             model={savedModel}
             projectId={activeProjectId}
-            aiModelLabel={
-              sessionQuery.data?.ai?.modelUnderstanding.label ??
-              "Configured AI provider"
-            }
-            onStatusChange={handleUnderstandingStatus}
+            {...(sessionQuery.data?.ai?.configured
+              ? { explanationLabel: sessionQuery.data.ai.modelUnderstanding.label }
+              : {})}
           />
         ) : null}
       </section>
@@ -1672,10 +1366,16 @@ export function Workspace() {
         aria-disabled={analysisComposerLocked}
         aria-busy={modelAssessmentPending}
       >
-        <fieldset
-          className="analysis-composer-fields"
-          disabled={analysisComposerLocked}
-        >
+        {analysisComposerLocked ? (
+          <div className="analysis-lock-note" role="status">
+            <ScanSearch />
+            <div>
+              <strong>{modelAssessmentPending ? "Checking available analyses…" : "Validate the model to choose analyses"}</strong>
+              <small>OpenTURNS checks method applicability and resource limits for this model.</small>
+            </div>
+          </div>
+        ) : (
+        <fieldset className="analysis-composer-fields">
           <legend className="sr-only">Direct analysis configuration</legend>
           <div className="composer-heading">
             <div>
@@ -1722,24 +1422,6 @@ export function Workspace() {
             Reliability uses its separate stopping controls.
             {savedModel && savedModel.metadata.output_dimension > 1 && " Scalar analyses use the selected output; propagation, exploration, and correlation retain all outputs."}
           </p>
-          {analysisComposerLocked && (
-            <div className="analysis-lock-note" role="status">
-              <ScanSearch />
-              <div>
-                <strong>
-                  {modelAssessmentPending
-                    ? "Analyses will unlock after the assessment"
-                    : modelAssessmentFailed
-                      ? "Complete Model Understanding to unlock analyses"
-                      : "Validate and assess the model to unlock analyses"}
-                </strong>
-                <small>
-                  Analysis choices are enabled only after numerical validation,
-                  equation rendering, and Model Understanding all succeed.
-                </small>
-              </div>
-            </div>
-          )}
           {selected.includes("reliability") && (
             <div className="analysis-settings">
               {selected.includes("reliability") && (
@@ -2143,6 +1825,7 @@ export function Workspace() {
             </div>
           )}
         </fieldset>
+        )}
       </section>
       {!catalogQuery.isPending && directAnalyses.length === 0 && (
         <button className="button secondary" onClick={() => void catalogQuery.refetch()}>

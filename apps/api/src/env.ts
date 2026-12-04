@@ -4,11 +4,8 @@ export interface Env {
   DB: D1Database;
   ARTIFACTS: R2Bucket;
   RUN_QUEUE: Queue<RunTaskMessage>;
-  AI?: Ai;
   RELEASE_SHA?: string;
-  AI_PROVIDER?: string;
-  GROQ_API_KEY?: string;
-  GROQ_BASE_URL?: string;
+  OPENAI_API_KEY?: string;
   ASSETS?: Fetcher;
   SANDBOX?: DurableObjectNamespace<Sandbox>;
   COMPUTE_SERVICE_URL?: string;

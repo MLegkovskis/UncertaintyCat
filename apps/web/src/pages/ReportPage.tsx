@@ -488,7 +488,7 @@ export function ReportPage({
             {!shared && !operator && (
               <div className="model-source-actions">
                 <a className="button secondary small" href={`/api/v1/model-versions/${report.modelVersion.id}/source`} download><Download /> Source</a>
-                <Link className="button secondary small" to={`/studies/${report.project.id}/workspace?sourceModel=${report.modelVersion.id}`}><Code2 /> Open as new version</Link>
+                <Link className="button secondary small" to={`/studies/${report.project.id}/workspace?sourceModel=${report.modelVersion.id}&edit=1`}><Code2 /> Open as new version</Link>
               </div>
             )}
           </section>

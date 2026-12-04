@@ -15,7 +15,7 @@ export function StudyDetail() {
   const modelsQuery = useQuery({ queryKey: ["models", projectId], queryFn: () => api.listModels(projectId), enabled: projectIsAvailable });
   const runsQuery = useInfiniteQuery({
     queryKey: ["runs", projectId],
-    queryFn: ({ pageParam }) => api.listRuns(projectId, pageParam),
+    queryFn: ({ pageParam }) => api.listRuns(projectId, pageParam, "summary"),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: projectIsAvailable,
@@ -73,7 +73,7 @@ export function StudyDetail() {
               <Link className="saved-model-row" to={`/studies/${projectId}/workspace?sourceModel=${model.id}`} key={model.id}>
                 <Braces />
                 <div><strong>{model.displayName}</strong><small>{model.metadata.input_dimension} inputs · saved {new Date(model.createdAt).toLocaleString()}</small></div>
-                <span>Edit and analyse</span><ArrowRight />
+                <span>Open model</span><ArrowRight />
               </Link>
             ))}
           </div>
