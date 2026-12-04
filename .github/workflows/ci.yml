@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           version: "0.9.9"
           enable-cache: true
@@ -58,7 +58,7 @@ jobs:
           uv run --no-sync pytest -q tests/core/test_contracts.py tests/integration/test_compute_cli.py
       - name: Reject newly introduced high-severity dependencies
         if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
 
