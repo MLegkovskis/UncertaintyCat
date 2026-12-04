@@ -20,7 +20,7 @@
     "drizzle-orm": "^0.45.2",
     "fflate": "^0.8.2",
     "hono": "^4.13.16",
-    "katex": "0.18.9",
+    "katex": "0.19.1",
     "workers-ai-provider": "^4.0.0",
     "zod": "^4.6.6"
   },
