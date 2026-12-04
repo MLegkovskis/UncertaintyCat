@@ -75,7 +75,7 @@ changed since this prompt was written, so the checked-out files win on implement
 15. `uncertaintycat_core/model.py`
 16. `services/compute/main.py` and `services/compute/cli.py`
 17. `apps/web/src/pages/Workspace.tsx` and the report components
-18. `.github/workflows/ci.yml` and `.github/workflows/deploy.yml`
+18. `.github/workflows/ci.yml`
 
 Resolve conflicts in this order:
 
@@ -119,7 +119,7 @@ task. Never print, copy, upload, or commit secrets. Do not inspect unrelated cre
 11. D1 migrations are forward-only. Never edit an applied migration or require a reverse migration.
 12. Do not weaken tests, tolerances, accessibility checks, authentication checks, resource caps, Action pins,
     branch rules, or deployment gates to make a proposal pass.
-13. `Streamlit_Backup/` is historical read-only evidence. Do not develop there, add it to the package graph, or
+13. `main_bk_2026_Aug` contains historical Streamlit evidence. Do not develop there, add it to the package graph, or
     revive its security/dependency surface.
 14. Keep the change narrow. One coherent scientific vertical slice per PR; no opportunistic cleanup or broad
     dependency refresh.
@@ -379,7 +379,7 @@ Tests are part of the feature, not post-processing. Add evidence appropriate to 
 - the exact resource accept/reject boundary, schema maximum rejection, and browser default at the maximum
   supported model dimension;
 - catalog and service `/v1/execute` behavior;
-- mocked browser configuration, rendering, accessibility, and exact-data behavior;
+- UI configuration contracts and manual rendering, accessibility, and exact-data checks;
 - real local full-stack execution, persistence, report, and export behavior; and
 - explicit authentication/source-isolation regressions when the boundary is touched.
 
@@ -399,8 +399,6 @@ uv run ruff check uncertaintycat_core services tests scripts .github/scripts tes
 uv run mypy uncertaintycat_core services scripts/check_scientific_change.py .github/scripts/openturns_scout.py
 uv run pytest --cov=uncertaintycat_core --cov=services --cov-report=term-missing
 uv run python test_all_examples.py
-npm run test:e2e
-npm run test:e2e:full-stack
 docker build -f services/compute/Dockerfile -t uncertaintycat-compute:verification .
 docker build -f services/compute/Dockerfile.sandbox -t uncertaintycat-sandbox:verification .
 ```

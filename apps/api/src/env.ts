@@ -5,6 +5,7 @@ export interface Env {
   ARTIFACTS: R2Bucket;
   RUN_QUEUE: Queue<RunTaskMessage>;
   AI?: Ai;
+  RELEASE_SHA?: string;
   AI_PROVIDER?: string;
   GROQ_API_KEY?: string;
   GROQ_BASE_URL?: string;

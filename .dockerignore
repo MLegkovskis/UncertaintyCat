@@ -9,7 +9,6 @@ apps
 packages
 tests
 examples
-Streamlit_Backup
 docs
 artifacts
 playwright-report*

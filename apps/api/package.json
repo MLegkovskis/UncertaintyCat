@@ -16,20 +16,20 @@
     "@hono/zod-validator": "^0.9.1",
     "@uncertaintycat/contracts": "0.2.0",
     "ai": "^7.0.97",
-    "better-auth": "^1.7.4",
+    "better-auth": "^1.7.7",
     "drizzle-orm": "^0.45.2",
     "fflate": "^0.8.2",
-    "hono": "^4.13.13",
+    "hono": "^4.13.16",
     "katex": "0.18.9",
     "workers-ai-provider": "^4.0.0",
-    "zod": "^4.6.2"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260911.1",
     "@types/node": "^26.6.1",
-    "miniflare": "5.20261012.1-beta",
+    "miniflare": "5.20261201.0-beta",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.0",
-    "wrangler": "^4.151.1"
+    "vitest": "^5.0.3",
+    "wrangler": "^4.171.0"
   }
 }

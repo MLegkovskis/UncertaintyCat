@@ -24,7 +24,7 @@ def test_retained_target_hsic_manifest_matches_catalog_and_declared_evidence() -
 
     assert plugin_key == "target_hsic"
     assert "tests/core/test_resource_envelopes.py" in evidence_files
-    assert "apps/web/e2e/ui-flows.spec.ts" in evidence_files
+    assert "apps/web/src/analysisConfig.test.ts" in evidence_files
     assert any("independent_loop_oracle" in test for test in tests)
 
 
@@ -40,11 +40,11 @@ def test_manifest_rejects_unpinned_upstream_evidence(tmp_path: Path) -> None:
         validate_manifest(manifest)
 
 
-def test_changed_plugin_requires_refreshed_python_and_browser_evidence() -> None:
+def test_changed_plugin_requires_refreshed_python_and_ui_evidence() -> None:
     manifest = Path("docs/openturns-sync/evidence/target_hsic.json")
     evidence_files = {
         "tests/core/test_resource_envelopes.py",
-        "apps/web/e2e/ui-flows.spec.ts",
+        "apps/web/src/analysisConfig.test.ts",
     }
     base_changes = {
         "uncertaintycat_core/plugins/target_hsic.py": "M",
@@ -60,7 +60,7 @@ def test_changed_plugin_requires_refreshed_python_and_browser_evidence() -> None
             {"target_hsic": (manifest, evidence_files)},
         )
 
-    with pytest.raises(PolicyError, match="declared browser contract"):
+    with pytest.raises(PolicyError, match="declared UI contract"):
         enforce_changed_plugin_policy(
             {**base_changes, "tests/core/test_resource_envelopes.py": "M"},
             {"target_hsic": (manifest, evidence_files)},
@@ -70,7 +70,7 @@ def test_changed_plugin_requires_refreshed_python_and_browser_evidence() -> None
         {
             **base_changes,
             "tests/core/test_resource_envelopes.py": "M",
-            "apps/web/e2e/ui-flows.spec.ts": "M",
+            "apps/web/src/analysisConfig.test.ts": "M",
         },
         {"target_hsic": (manifest, evidence_files)},
     )

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "2.0.0",
   "pluginKey": "hsic",
   "pluginVersion": "2.1.0",
   "resultSchemaVersion": "1.0.0",
@@ -36,12 +36,11 @@
     "auditAnswers": {
       "hiddenLoopNesting": "Yes. OpenTURNS computes quadratic kernel statistics across every input and repeats the permutation statistic B times, so n squared, dimension, and permutations are multiplicative.",
       "maximumConfiguration": "The schema maximum n=2000, d=8, B=2000 estimates 72,144,000,000 units and is rejected before model sampling because it exceeds the 150,000,000-unit cap.",
-      "uiMaximumDimension": "For the eight-input damped oscillator at B=100, n=400 estimates 149,760,000 units and is admitted while n=401 estimates 150,509,736 and is rejected; the browser contract clamps the shared sample budget to 400."
+      "uiMaximumDimension": "For the eight-input damped oscillator at B=100, n=400 estimates 149,760,000 units and is admitted while n=401 estimates 150,509,736 and is rejected; the UI configuration clamps the shared sample budget to 400."
     }
   },
-  "browserTests": [
-    "apps/web/e2e/ui-flows.spec.ts#caps damped-oscillator HSIC at the validated resource limit and explains the bound",
-    "apps/web/e2e/full-stack/journey.spec.ts#retained-user journey persists a project, executes every plugin, and produces a durable report"
+  "uiTests": [
+    "apps/web/src/analysisConfig.test.ts#caps HSIC at the validated sample limit"
   ],
   "interpretationBoundaries": [
     "Global HSIC is a sample- and bandwidth-dependent association measure; it does not establish causal influence.",

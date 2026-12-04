@@ -7,160 +7,66 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: dependabot-automerge-${{ github.event.workflow_run.head_branch }}
-  cancel-in-progress: true
-
 jobs:
   merge:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
       github.event.workflow_run.pull_requests[0] != null
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: write
       contents: write
-      issues: write
       pull-requests: write
     steps:
-      - name: Approve and squash the exact tested Dependabot revision
+      - name: Verify, approve, and merge the tested dependency update
         env:
           GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
           TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
-
-          expected_workflow_id="$(gh api "repos/$REPOSITORY/actions/workflows/ci.yml" --jq '.id')"
-          tested_run="$(gh api "repos/$REPOSITORY/actions/runs/$RUN_ID")"
-          jq -e \
-            --argjson workflow_id "$expected_workflow_id" \
-            --arg sha "$TESTED_SHA" \
-            --argjson pr "$PR_NUMBER" \
-            '.workflow_id == $workflow_id and
-             .path == ".github/workflows/ci.yml" and
-             .event == "pull_request" and
-             .conclusion == "success" and
-             .head_sha == $sha and
-             .actor.login == "dependabot[bot]" and
-             any(.pull_requests[]; .number == $pr)' \
-            <<<"$tested_run" >/dev/null
-
-          pr="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")"
-          author="$(jq -r '.user.login' <<<"$pr")"
-          base="$(jq -r '.base.ref' <<<"$pr")"
-          state="$(jq -r '.state' <<<"$pr")"
-          current_sha="$(jq -r '.head.sha' <<<"$pr")"
-          head_ref="$(jq -r '.head.ref' <<<"$pr")"
-          head_repository="$(jq -r '.head.repo.full_name' <<<"$pr")"
-          draft="$(jq -r '.draft' <<<"$pr")"
-          changed_files="$(jq -r '.changed_files' <<<"$pr")"
-          mergeable_state="$(jq -r '.mergeable_state' <<<"$pr")"
-
-          if [[ "$author" != "dependabot[bot]" || "$base" != "main" || "$state" != "open" ]]; then
-            echo "PR #$PR_NUMBER is not an open Dependabot update against main; no action taken."
-            exit 0
-          fi
-          [[ "$head_repository" == "$REPOSITORY" ]]
-          [[ "$head_ref" == dependabot/* ]]
-          [[ "$draft" == "false" ]]
-          (( changed_files > 0 && changed_files <= 30 ))
-          if [[ "$current_sha" != "$TESTED_SHA" ]]; then
-            echo "PR #$PR_NUMBER moved after CI; waiting for CI on $current_sha."
-            exit 0
-          fi
-          if [[ "$mergeable_state" != "blocked" && "$mergeable_state" != "clean" ]]; then
-            echo "PR #$PR_NUMBER is not merge-ready ($mergeable_state); Dependabot must rebase it."
+          [[ "$PR" =~ ^[0-9]+$ && "$TESTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          endpoint="repos/$GITHUB_REPOSITORY/pulls/$PR"
+          pr="$(gh api "$endpoint")"
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$TESTED_SHA" '
+            .user.login == "dependabot[bot]" and .state == "open" and (.draft | not)
+            and .base.ref == "main" and .head.repo.full_name == $repo
+            and .head.sha == $sha and (.head.ref | startswith("dependabot/"))
+          ' <<<"$pr" >/dev/null; then
+            echo "The exact Dependabot revision is no longer open against main."
             exit 0
           fi
 
-          mapfile -t files < <(gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
-          for file in "${files[@]}"; do
-            case "$head_ref" in
-              dependabot/npm_and_yarn/*)
-                [[ "$file" =~ (^|/)(package\.json|package-lock\.json|npm-shrinkwrap\.json)$ ]]
-                ;;
-              dependabot/uv/*)
-                [[ "$file" == "pyproject.toml" || "$file" == "uv.lock" ]]
-                ;;
-              dependabot/github_actions/*)
-                [[ "$file" =~ ^\.github/(workflows/[^/]+\.(yml|yaml)|actions/.+/action\.(yml|yaml))$ ]]
-                ;;
-              dependabot/docker/*)
-                [[ "$file" == "services/compute/Dockerfile" || "$file" == "services/compute/Dockerfile.sandbox" ]]
-                ;;
-              *)
-                echo "Unsupported Dependabot ecosystem in $head_ref."
-                exit 1
-                ;;
-            esac
-          done
+          # Credentials are used only with GitHub's API. This job never checks out PR code.
+          case "$(jq -r '.head.ref' <<<"$pr")" in
+            dependabot/npm_and_yarn/*) allow='^(package(-lock)?\.json|(apps/(api|web)|packages/contracts)/package\.json)$' ;;
+            dependabot/uv/*) allow='^(pyproject\.toml|uv\.lock)$' ;;
+            dependabot/github_actions/*) allow='^\.github/workflows/[^/]+\.ya?ml$' ;;
+            dependabot/docker/*) allow='^services/compute/Dockerfile(\.sandbox)?$' ;;
+            *) echo "Unsupported update ecosystem."; exit 1 ;;
+          esac
+          gh api --paginate --slurp "$endpoint/files?per_page=100" |
+            jq -e --arg allow "$allow" '
+              add | length > 0 and all(.[]; .status == "modified" and (.filename | test($allow)))' >/dev/null
+          gh api --paginate --slurp "$endpoint/commits?per_page=100" |
+            jq -e 'add | length > 0 and all(.[]; .author.login == "dependabot[bot]" and .commit.verification.verified)' >/dev/null
 
-          while IFS=$'\t' read -r commit_sha commit_author verified; do
-            [[ -n "$commit_sha" ]]
-            [[ "$commit_author" == "dependabot[bot]" ]]
-            [[ "$verified" == "true" ]]
-          done < <(
-            gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/commits" \
-              --jq '.[] | [.sha, .author.login, .commit.verification.verified] | @tsv'
-          )
-
-          if jq -e 'any(.labels[]; .name == "dependencies:ci-failed")' <<<"$pr" >/dev/null; then
-            gh api --method DELETE \
-              "repos/$REPOSITORY/issues/$PR_NUMBER/labels/dependencies%3Aci-failed"
+          if ! gh api --paginate --slurp "$endpoint/reviews?per_page=100" |
+            jq -e --arg sha "$TESTED_SHA" '
+              add | any(.[]; .user.login == "github-actions[bot]" and .state == "APPROVED" and .commit_id == $sha)' >/dev/null; then
+            gh api --method POST "$endpoint/reviews" -f event=APPROVE -f commit_id="$TESTED_SHA" --silent
           fi
 
-          approved="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER/reviews" | jq \
-            --arg sha "$TESTED_SHA" \
-            '[.[] | select(.user.login == "github-actions[bot]" and .state == "APPROVED" and .commit_id == $sha)] | length')"
-          if [[ "$approved" == "0" ]]; then
-            gh pr review "$PR_NUMBER" --repo "$REPOSITORY" --approve \
-              --body "Automatically approved after the complete CI workflow passed for $TESTED_SHA."
+          # GitHub enforces current-base checks, signatures, and review at merge time.
+          if ! gh api --method PUT "$endpoint/merge" -f merge_method=squash -f sha="$TESTED_SHA" --silent; then
+            echo "Checking whether GitHub completed the merge before returning an error."
           fi
-          # GitHub can return a transient 503 after committing the merge. The
-          # CLI exit status alone is ambiguous; recover only if the API proves
-          # this same tested Dependabot revision really merged into main.
-          merge_status=0
-          gh pr merge "$PR_NUMBER" --repo "$REPOSITORY" --squash --delete-branch \
-            --match-head-commit "$TESTED_SHA" || merge_status=$?
-
-          merged_pr=""
-          for attempt in 1 2 3; do
-            if merged_pr="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")" &&
-               jq -e --arg sha "$TESTED_SHA" \
-                 '.state == "closed" and .merged_at != null and
-                  .head.sha == $sha and .base.ref == "main" and
-                  .user.login == "dependabot[bot]" and
-                  (.merge_commit_sha | test("^[0-9a-f]{40}$"))' \
-                 <<<"$merged_pr" >/dev/null; then
-              break
-            fi
-            sleep 2
-          done
-          jq -e --arg sha "$TESTED_SHA" \
-            '.state == "closed" and .merged_at != null and
-             .head.sha == $sha and .base.ref == "main" and
-             .user.login == "dependabot[bot]" and
-             (.merge_commit_sha | test("^[0-9a-f]{40}$"))' \
-            <<<"$merged_pr" >/dev/null
-          merged_sha="$(jq -r '.merge_commit_sha' <<<"$merged_pr")"
-          [[ "$merged_sha" =~ ^[0-9a-f]{40}$ ]]
-          if (( merge_status != 0 )); then
-            echo "Merge CLI returned $merge_status, but the API confirms tested PR #$PR_NUMBER merged as $merged_sha."
-          fi
-
-          # A merge made with GITHUB_TOKEN does not emit another push-triggered
-          # workflow run. Dispatch CI so merged main is tested and then deployed.
-          dispatched=false
-          for attempt in 1 2 3; do
-            if gh workflow run ci.yml --repo "$REPOSITORY" --ref main -f expected_sha="$merged_sha"; then
-              dispatched=true
-              break
-            fi
-            sleep 2
-          done
-          [[ "$dispatched" == "true" ]]
+          merged="$(gh api "$endpoint" | jq -er --arg sha "$TESTED_SHA" '
+            select(.merged and .head.sha == $sha) | .merge_commit_sha | select(test("^[0-9a-f]{40}$"))')"
+          # GITHUB_TOKEN merges do not start push workflows.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f expected_sha="$merged"

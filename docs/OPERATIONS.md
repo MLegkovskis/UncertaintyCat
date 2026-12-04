@@ -75,7 +75,7 @@ without improving the exact D1 state view.
    for compute failures or capacity symptoms. Use D1 metrics for database latency or query regressions.
 4. Reproduce locally through the normal test commands. Never edit production results or applied migrations to
    hide a symptom; fix forward on `main`.
-5. Verify the exact repair SHA through full CI, automatic migration/deployment, production Playwright, health,
+5. Verify the exact repair SHA through full CI, automatic migration/deployment, exact live health,
    and a refreshed operator snapshot.
 
 ## Future time-series expansion

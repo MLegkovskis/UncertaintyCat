@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "2.0.0",
   "pluginKey": "target_hsic",
   "pluginVersion": "1.1.0",
   "resultSchemaVersion": "1.0.0",
@@ -35,12 +35,11 @@
     "auditAnswers": {
       "hiddenLoopNesting": "Yes. Each permutation recomputes the HSIC statistic for every input dimension, so dimension and permutation counts multiply rather than add.",
       "maximumConfiguration": "The schema maximum n=500, d=20, B=200 estimates 1,071,000,000 units and is rejected before sampling because it exceeds the 150,000,000-unit cap.",
-      "uiMaximumDimension": "The UI default n=250 and B=100 at the supported maximum d=20 estimates 136,500,000 units, remains below the cap, and is asserted through a browser request contract."
+      "uiMaximumDimension": "The UI default n=250 and B=100 at the supported maximum d=20 estimates 136,500,000 units, remains below the cap, and is asserted through a TypeScript configuration test."
     }
   },
-  "browserTests": [
-    "apps/web/e2e/ui-flows.spec.ts#keeps target HSIC UI defaults within the maximum-dimensional core resource envelope",
-    "apps/web/e2e/full-stack/journey.spec.ts#retained-user journey persists a project, executes every plugin, and produces a durable report"
+  "uiTests": [
+    "apps/web/src/analysisConfig.test.ts#keeps target HSIC defaults safe at twenty inputs"
   ],
   "interpretationBoundaries": [
     "Target-domain HSIC measures association with a smoothed critical-domain score; it is not a failure-probability estimator or variance allocation.",

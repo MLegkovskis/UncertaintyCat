@@ -260,7 +260,11 @@ app.on(["GET", "POST"], "/api/auth/*", (c) =>
 );
 
 app.get("/health", (c) =>
-  c.json({ status: "ok", service: "uncertaintycat-api" }),
+  c.json(
+    { status: "ok", service: "uncertaintycat-api", revision: c.env.RELEASE_SHA },
+    200,
+    { "Cache-Control": "no-store" },
+  ),
 );
 
 app.get("/api/v1/session", async (c) => {

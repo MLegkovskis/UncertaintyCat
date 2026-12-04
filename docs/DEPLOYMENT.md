@@ -74,39 +74,20 @@ successful-regeneration quota.
 
 ## Automatic delivery
 
-`.github/workflows/ci.yml` runs on every push to `main`, every pull request, and manual dispatch. It has no repository-variable gate or skip path. The required jobs are:
+The CI workflow runs one required check on pull requests and pushes to main.
+It checks TypeScript, the web build, the reference catalog, scientific evidence,
+and focused compute and UI configuration contracts. Pull requests also reject
+new high or critical vulnerabilities through GitHub dependency review.
 
-1. Python formatting, lint, typing, unit/scientific/integration tests, and all 24 reference models;
-2. TypeScript typing, unit tests, and production build;
-3. mocked-browser navigation and accessibility;
-4. real local Worker/D1/R2/Queue/compute browser journey;
-5. local compute and Cloudflare Sandbox image builds.
+The same workflow deploys after the check from current main succeeds. The production
+job serializes releases and checks for a matching Linux amd64 Sandbox image in
+Cloudflare's registry. Tags derive from the Git tree paths used by the build.
+The job builds and pushes a changed image before referencing it from the Worker.
+It applies forward-only D1 migrations, deploys assets, queue consumer, and bindings,
+then checks the exact live revision and private API access.
 
-The branch ruleset requires the aggregate `required` job from GitHub Actions and requires the pull-request
-head to be current with `main`. That aggregate explicitly checks every result above, so GitHub's treatment
-of a skipped job as successful cannot hide a missing gate. Pull requests additionally run GitHub dependency
-review and reject newly introduced high/critical vulnerabilities; the TypeScript job audits production npm
-dependencies. Every external action is pinned to an immutable commit SHA, and repository Actions policy
-rejects floating action tags.
-
-`.github/workflows/deploy.yml` listens for successful `CI` completion on `main`. It checks out the exact successful commit, builds web assets, generates the Wrangler config, validates secrets, applies forward-only D1 migrations, deploys the Worker/assets/bindings/queue consumer/Sandbox image, checks production health, and runs the read-only production Playwright suite.
-
-There is deliberately no `AUTOMATION_ENABLED` variable, pause script, manual-only release path, or commit-message bypass. GitHub workflow concurrency may cancel an older in-progress CI run for the same ref; production deployments are serialized and are not cancelled mid-flight.
-
-Dependabot pull requests follow the same full CI path. The privileged post-CI workflow additionally verifies
-the trusted CI workflow/run identity, same-repository branch, signed Dependabot-only commits, ecosystem file
-allowlist, bounded change size, merge readiness, and exact current head before exact-head approval and squash
-merge. It explicitly dispatches `CI` with the resulting merge SHA. Because GitHub suppresses chained workflow
-events created by `GITHUB_TOKEN`, that bot-triggered CI dispatches `deploy.yml` directly for its exact tested
-SHA after the aggregate gate passes. Deployment revalidates that manual/bot inputs belong to `main` and have
-successful CI for that exact revision. Direct pushes and human dispatches retain the normal `workflow_run`
-release path.
-
-Failed current-head dependency runs receive a label and an idempotent audit comment. A daily lifecycle pass
-closes an unchanged non-security failure after 21 days, unless `dependencies:keep-open` is present; it never
-adds a permanent ignore rule. Security-alert lookup failure disables stale closure conservatively. The full
-rationale, update grouping, failure classification procedure, historical audit, and separate trust design for
-future agent-authored code are in [DEPENDENCY_AUTOMATION.md](DEPENDENCY_AUTOMATION.md).
+Dependabot merges dispatch this same workflow for the merged SHA. See
+[Dependency automation](DEPENDENCY_AUTOMATION.md).
 
 ## Migration rules
 
@@ -118,7 +99,9 @@ future agent-authored code are in [DEPENDENCY_AUTOMATION.md](DEPENDENCY_AUTOMATI
 
 ## Release verification
 
-The automatic production suite verifies health, security headers, crawlable favicon assets, unauthenticated session discovery, absence of guest cookies, HTTP 401 across representative private APIs, the static overview, private-route login wall, accessibility, and the exact Cloudflare OIDC authorization request/callback/PKCE contract.
+The release checks the commit at /health and confirms that an unauthenticated
+request to /api/v1/projects receives HTTP 401. When a Sandbox image changes,
+verify an authenticated numerical run once the new image is available.
 
 For an authenticated manual release audit:
 

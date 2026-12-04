@@ -2,8 +2,6 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /
-    exclude-paths:
-      - "Streamlit_Backup/**"
     schedule:
       interval: weekly
       day: monday
@@ -25,8 +23,6 @@ updates:
 
   - package-ecosystem: uv
     directory: /
-    exclude-paths:
-      - "Streamlit_Backup/**"
     schedule:
       interval: weekly
       day: monday
@@ -45,6 +41,13 @@ updates:
         applies-to: version-updates
         patterns: ["*"]
         update-types: [minor, patch]
+        exclude-patterns: ["openturns", "otmorris"]
+    ignore:
+      # Numerical engine version changes follow the pinned OpenTURNS evidence process.
+      - dependency-name: openturns
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: otmorris
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
 
   - package-ecosystem: github-actions
     directory: /

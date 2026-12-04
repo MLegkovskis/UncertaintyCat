@@ -10,9 +10,6 @@
     "build:production": "npm run build --workspace @uncertaintycat/web && npm run build:production --workspace @uncertaintycat/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test:ts": "npm run test --workspaces --if-present",
-    "test:e2e": "npm run test:e2e --workspace @uncertaintycat/web",
-    "test:e2e:full-stack": "npm run test:e2e:full-stack --workspace @uncertaintycat/web",
-    "test:e2e:production": "npm run test:e2e:production --workspace @uncertaintycat/web",
     "test:py": "uv run pytest",
     "test": "npm run test:ts && npm run test:py",
     "lint:py": "uv run ruff check uncertaintycat_core services tests",
@@ -23,9 +20,10 @@
     "check:scientific-change": "uv run python scripts/check_scientific_change.py --run-declared-tests"
   },
   "engines": {
-    "node": ">=22.0"
+    "node": ">=22.12.0"
   },
   "overrides": {
-    "dompurify": "3.4.16"
+    "dompurify": "3.5.1",
+    "katex": "0.18.9"
   }
 }

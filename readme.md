@@ -17,7 +17,7 @@ The public site is a static product overview. Authentication through Cloudflare 
 - Apache ECharts reports with exact data fallbacks, direct browser PDF downloads, ZIP/JSON/CSV exports, and authenticated read-only share links.
 - Study-scoped distribution fitting, a deterministic Calibration Studio, explicit Morris-derived model versions, promoted PCE/GPR surrogates, and reliability guidance.
 - Deployment-selectable Groq or Cloudflare Workers AI explanations through the open-source Vercel AI SDK. Groq is the default; AI can query bounded persisted-result projections but cannot run calculations, see Python source, or mutate evidence.
-- Weekly OpenTURNS release discovery plus full Python, TypeScript, browser, local-stack, and image CI on every push to `main`.
+- OpenTURNS release discovery, pinned scientific evidence, and lightweight CI that automatically deploys successful `main` revisions.
 
 ## Product workflow
 
@@ -52,7 +52,7 @@ Read [Architecture](docs/ARCHITECTURE.md), [operations](docs/OPERATIONS.md), [pl
 
 ## Quality gates
 
-Prerequisites are Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 22, and npm. Node 22 is pinned in both `.nvmrc` and `.node-version` so compatible version managers and agent environments resolve the same runtime. There is intentionally no repository launcher script; package commands and Playwright own the test processes they need.
+Prerequisites are Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js 22, and npm. Node 22 is pinned in both `.nvmrc` and `.node-version` so compatible version managers and agent environments resolve the same runtime. Use the package commands below when changing the numerical core or Worker.
 
 ```bash
 uv sync --frozen --extra dev
@@ -66,11 +66,9 @@ uv run ruff check uncertaintycat_core services tests test_all_examples.py
 uv run mypy uncertaintycat_core services
 uv run pytest
 uv run python test_all_examples.py
-npm run test:e2e
-npm run test:e2e:full-stack
 ```
 
-The suites cover all reference models, strict serialization, multi-output behavior, dependency restrictions, sensitivity/reliability benchmarks, surrogate validation, the compute HTTP boundary, authenticated UI journeys, D1/R2/Queue persistence, report/export behavior, accessibility, and the deployed authentication boundary.
+Core suites cover reference models, numerical benchmarks, and private compute contracts. The deployment verifies the exact live revision and a representative unauthenticated API boundary. Exercise affected operator journeys manually in the browser.
 
 ## Model contract
 
@@ -89,9 +87,9 @@ AST preflight provides useful feedback; it is not a security boundary. User-auth
 
 ## Delivery
 
-Every push to `main` starts the complete CI workflow. A successful CI run for that exact commit automatically applies forward-only D1 migrations, deploys the Worker, static assets, bindings, queue consumer, and Sandbox image to `uncertaintycat.com`, then runs production Playwright verification. There is no repository-wide pause variable or manual release script.
+The CI workflow checks each push to `main` and deploys the exact checked revision when it is still current. It applies forward-only D1 migrations and reuses a compute image when its inputs match an image already in Cloudflare's registry. The production smoke check verifies the revision and confirms that a private API requires authentication.
 
-The original Streamlit source is preserved only as a historical reference in `Streamlit_Backup/`; it is excluded from the modern dependency graph and delivery path.
+Historical Streamlit source is available on `main_bk_2026_Aug`. The advertised Streamlit URLs serve relocation notices from their own branches.
 
 Projects can be permanently deleted only after typing the exact project name. Deletion removes the project's D1 graph and its private R2 model, dataset, and surrogate artifacts; it does not weaken account-wide quota records.
 

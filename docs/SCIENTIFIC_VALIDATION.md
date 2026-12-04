@@ -27,13 +27,13 @@ The test suite covers:
   `[0.0, 0.29670330, 0.00199800]` match the pinned upstream benchmark within `1e-8`;
 - an independent loop-count oracle for global HSIC and the measured eight-input damped-oscillator boundary:
   400 samples at 100 permutations is admitted at 149,760,000 estimated units, while 401 samples is rejected
-  before model sampling at 150,509,736 units; the browser request contract enforces the same model-specific cap;
+  before model sampling at 150,509,736 units; the UI configuration contract enforces the same model-specific cap;
 - stable OpenTURNS target-domain HSIC on the official fixed-seed Ishigami case: target R2-HSIC
   `[0.26863688, 0.00468423, 0.00339962]`, raw indices and both p-value diagnostics match the upstream
   test within `1e-8`, repeat exactly, and account for 100 model evaluations;
 - an independent loop-count oracle for target-domain HSIC resource work across zero/default/maximum
   permutation cases, the exact 150,000,000-unit accept/reject boundary, rejection of the schema maximum,
-  and a browser contract proving the safe default remains admissible at 20 inputs;
+  and a UI configuration contract proving the safe default remains admissible at 20 inputs;
 - stable OpenTURNS ANCOVA physical/correlation decomposition for a correlated-normal linear benchmark,
   including dependent-holdout PCE validation and exact evaluation accounting;
 - stable OpenTURNS nonlinear least-squares calibration of the official exponential family
@@ -55,7 +55,7 @@ The test suite covers:
   callback-side count proving exhaustion at exactly 1,000 original-model invocations;
 - FastAPI health, catalog, validation, execution, Data Lab, and promoted-surrogate contracts;
 - worker ZIP export structure and CSV quoting;
-- frontend symbolic-model generation and a Chromium navigation smoke test.
+- frontend symbolic-model generation and method configuration contracts.
 
 Run the evidence locally with:
 
@@ -64,7 +64,6 @@ npm run check:scientific-change
 uv run pytest
 uv run pytest -m scientific
 npm run test:ts
-npm run test:e2e
 ```
 
 ## Method-specific interpretation controls

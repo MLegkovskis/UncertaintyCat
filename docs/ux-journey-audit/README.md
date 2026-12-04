@@ -70,7 +70,7 @@ Treat these as non-negotiable:
   through public routes, logs, telemetry, or client bundles.
 - Preserve immutable model/result provenance and ownership predicates.
 - Use forward-only D1 migrations. Never edit an applied migration.
-- Do not build new functionality in `Streamlit_Backup/`; it is read-only historical reference.
+- Keep the historical Streamlit application out of the modern package graph.
 - Do not solve visual confusion by hiding scientific assumptions or removing exact evidence.
 - Do not change numerical algorithms merely to make a screen easier to explain. If a genuine scientific bug
   is found, reproduce it and add independent evidence before changing it.
@@ -637,7 +637,7 @@ Use the appropriate layers:
 - fixture-driven Playwright for route, visual, accessibility, invalid/error, and handoff contracts;
 - full-stack Playwright for real Worker/D1/R2/Queue/compute persistence and derived-artifact round trips;
 - Python/core tests only when scientific applicability or computation actually changes;
-- production Playwright remains read-only and must not require a human session.
+- the automated release smoke check verifies the live revision and unauthenticated API boundary.
 
 Add or extend a data-driven browser matrix rather than duplicating large test blocks. Prefer roles, labels, and
 observable product states over CSS internals or screen coordinates. Screenshots support diagnosis but do not
@@ -675,8 +675,6 @@ uv run ruff check uncertaintycat_core services tests scripts .github/scripts tes
 uv run mypy uncertaintycat_core services scripts/check_scientific_change.py .github/scripts/openturns_scout.py
 uv run pytest
 uv run python test_all_examples.py
-npm run test:e2e
-npm run test:e2e:full-stack
 ```
 
 Build both compute images if their Dockerfiles, runtime dependencies, OpenTURNS pin, core execution behavior, or

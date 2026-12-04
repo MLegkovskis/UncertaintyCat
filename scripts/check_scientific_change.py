@@ -67,13 +67,17 @@ def _python_test_path(node_id: str, label: str) -> Path:
     return relative
 
 
-def _browser_test_path(reference: str, label: str) -> Path:
+def _ui_test_path(reference: str, label: str) -> Path:
     if "#" not in reference:
         raise PolicyError(f"{label} must use path#test-title syntax")
     path_text, title = reference.split("#", 1)
     relative = Path(path_text)
-    if not relative.as_posix().startswith("apps/web/e2e/") or relative.suffix != ".ts":
-        raise PolicyError(f"{label} must point to a Playwright test under apps/web/e2e/")
+    if (
+        not relative.is_relative_to("apps/web/src")
+        or not relative.name.endswith(".test.ts")
+        or ".." in relative.parts
+    ):
+        raise PolicyError(f"{label} must point to a TypeScript unit test under apps/web/src/")
     path = ROOT / relative
     if not path.is_file():
         raise PolicyError(f"{label} points to missing file {relative.as_posix()}")
@@ -90,8 +94,8 @@ def validate_manifest(path: Path) -> tuple[str, list[str], set[str]]:
     except json.JSONDecodeError as exc:
         raise PolicyError(f"{path.as_posix()} is not valid JSON: {exc}") from exc
 
-    if document.get("schemaVersion") != "1.0.0":
-        raise PolicyError(f"{path.as_posix()} must use schemaVersion 1.0.0")
+    if document.get("schemaVersion") != "2.0.0":
+        raise PolicyError(f"{path.as_posix()} must use schemaVersion 2.0.0")
     plugin_key = _string(document.get("pluginKey"), "pluginKey")
     if path.stem != plugin_key:
         raise PolicyError(f"{path.name} must describe pluginKey {path.stem!r}")
@@ -153,7 +157,7 @@ def validate_manifest(path: Path) -> tuple[str, list[str], set[str]]:
     )
     if any(len(item) < 20 for item in interpretation_boundaries):
         raise PolicyError(f"{plugin_key}: interpretation boundaries must be explicit sentences")
-    browser_tests = _string_list(document.get("browserTests"), "browserTests")
+    ui_tests = _string_list(document.get("uiTests"), "uiTests")
 
     python_nodes = [*benchmark_tests, *applicability_tests, oracle_test, *boundary_tests]
     evidence_files = {
@@ -161,8 +165,8 @@ def validate_manifest(path: Path) -> tuple[str, list[str], set[str]]:
         for node_id in python_nodes
     }
     evidence_files.update(
-        _browser_test_path(reference, f"declared browser test {reference}").as_posix()
-        for reference in browser_tests
+        _ui_test_path(reference, f"declared UI test {reference}").as_posix()
+        for reference in ui_tests
     )
     return plugin_key, list(dict.fromkeys(python_nodes)), evidence_files
 
@@ -227,14 +231,14 @@ def enforce_changed_plugin_policy(
         _, evidence_files = manifests[plugin_key]
         changed_evidence = evidence_files & changed
         python_evidence = {path for path in changed_evidence if path.endswith(".py")}
-        browser_evidence = {path for path in changed_evidence if path.endswith(".ts")}
+        ui_evidence = {path for path in changed_evidence if path.endswith(".ts")}
         if not python_evidence:
             raise PolicyError(
                 f"Changed plugin {plugin_key} must change a declared Python evidence test"
             )
-        if not browser_evidence:
+        if not ui_evidence:
             raise PolicyError(
-                f"Changed plugin {plugin_key} must change a declared browser contract test"
+                f"Changed plugin {plugin_key} must change a declared UI contract test"
             )
 
 

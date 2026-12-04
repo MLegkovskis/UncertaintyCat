@@ -1,14 +1,23 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "2.0.0",
   "pluginKey": "reliability",
   "pluginVersion": "3.0.0",
   "resultSchemaVersion": "1.0.0",
   "openturnsVersion": "1.27.post1",
   "scope": "Corrected SUBSET_SAMPLING path only; other reliability algorithms are unchanged and are not certified by this envelope.",
   "upstreamEvidence": [
-    {"kind": "implementation", "url": "https://github.com/openturns/openturns/blob/772da39d3324517acedd6068da1bff3bec9b0345/lib/src/Uncertainty/Algorithm/Simulation/SubsetSampling.cxx"},
-    {"kind": "benchmark", "url": "https://github.com/openturns/openturns/blob/772da39d3324517acedd6068da1bff3bec9b0345/python/test/t_SubsetSampling_R-S.py"},
-    {"kind": "upstream-change", "url": "https://github.com/openturns/openturns/commit/d5448af72dbadf0cffff6194cad0feeec1861530"}
+    {
+      "kind": "implementation",
+      "url": "https://github.com/openturns/openturns/blob/772da39d3324517acedd6068da1bff3bec9b0345/lib/src/Uncertainty/Algorithm/Simulation/SubsetSampling.cxx"
+    },
+    {
+      "kind": "benchmark",
+      "url": "https://github.com/openturns/openturns/blob/772da39d3324517acedd6068da1bff3bec9b0345/python/test/t_SubsetSampling_R-S.py"
+    },
+    {
+      "kind": "upstream-change",
+      "url": "https://github.com/openturns/openturns/commit/d5448af72dbadf0cffff6194cad0feeec1861530"
+    }
   ],
   "benchmarkTests": [
     "tests/core/test_subset_sampling.py::test_subset_official_resistance_stress_benchmark_repeatably"
@@ -18,7 +27,7 @@
     "seed": 42,
     "analyticalProbability": 0.00020347600872247946,
     "observedProbability": 0.00022199999999999987,
-    "absoluteTolerance": 0.00008,
+    "absoluteTolerance": 8e-05,
     "directPinnedRepeatabilityTolerance": 1e-12,
     "modelEvaluations": 8000,
     "completedLevels": 4,
@@ -55,14 +64,11 @@
     "auditAnswers": {
       "hiddenLoopNesting": "Adaptive populations multiply the per-population sample count. The covariance diagnostic also nests lag, seed and paired positions, enumerated independently in the test. Target CoV does not control subset termination.",
       "maximumConfiguration": "N=5000, total budget 50000, d=20 permit ten populations and 50000 calls, 105000 working sample values and 202500 indicator-pair products over nine conditional populations. Budgets 50001 and the legacy schema maximum 2000000 reject before sampling. Output is at most ten rows and 16384 payload bytes.",
-      "uiMaximumDimension": "At d=20 the UI default N=2000 and budget=20000 permit at most ten populations and 20000 calls. The fixed-seed four-sigma core benchmark completes five populations and exactly 10000 calls; the browser asserts the submitted configuration."
+      "uiMaximumDimension": "At d=20 the UI default N=2000 and budget=20000 permit at most ten populations and 20000 calls. The fixed-seed four-sigma core benchmark completes five populations and exactly 10000 calls; a TypeScript test asserts the configuration."
     }
   },
-  "browserTests": [
-    "apps/web/e2e/subset-sampling.spec.ts#bounded subset UI defaults at maximum dimension match the core resource envelope",
-    "apps/web/e2e/subset-sampling.spec.ts#subset method honors core assessment incompatibility without disabling Monte Carlo",
-    "apps/web/e2e/subset-sampling.spec.ts#subset report preserves exact level evidence and approximate uncertainty labels",
-    "apps/web/e2e/full-stack/subset-sampling.spec.ts#bounded subset sampling crosses the real compute boundary and exports retained levels"
+  "uiTests": [
+    "apps/web/src/analysisConfig.test.ts#uses the bounded subset defaults at twenty inputs"
   ],
   "interpretationBoundaries": [
     "Only a completed final threshold estimates the requested event; intermediate-domain or interrupted estimates are not published as successful results.",

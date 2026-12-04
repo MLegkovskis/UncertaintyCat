@@ -65,10 +65,10 @@ Read these files before designing anything:
 | Pinned per-plugin evidence and resource audits | `docs/openturns-sync/evidence/*.json` |
 | Diff-aware scientific policy gate | `scripts/check_scientific_change.py` |
 | Service boundary tests | `tests/integration/test_compute_service.py` |
-| Mocked browser suite | `apps/web/e2e/ui-flows.spec.ts` |
+| UI configuration contracts | `apps/web/src/analysisConfig.test.ts` |
 | Real local full-stack suite | `apps/web/e2e/full-stack/journey.spec.ts` |
 | Live non-mutating auth-boundary checks | `apps/web/e2e/production/smoke.spec.ts` |
-| CI and post-CI production deployment | `.github/workflows/ci.yml`, `.github/workflows/deploy.yml` |
+| CI and post-CI production deployment | `.github/workflows/ci.yml` |
 | Review checkpoint | `docs/openturns-sync/state.json` |
 
 The extension path is deliberately narrow:
@@ -110,7 +110,7 @@ At this checkpoint the application has 15 plugins:
 | `gpr` | GP surrogate, hold-out accuracy, and conditional intervals | continuous inputs; bounded exact GPR |
 | `calibration_nlls` | nonlinear least-squares parameter calibration | named observations; local uncertainty approximation |
 
-The legacy Streamlit source is isolated under `Streamlit_Backup/` as a read-only historical reference. It is
+Historical Streamlit source is preserved on `main_bk_2026_Aug`. It is
 not part of the root dependency, test, package, or deployment graphs.
 
 ### 2026-08-28 global HSIC resource and progress hardening
@@ -363,7 +363,7 @@ uv run python -c 'import openturns as ot; print(ot.__version__)'
 ```
 
 Run all bundled model validations and scientific tests. Search ChangeLog for removed/deprecated names used in
-the modern core, services, tests, and canonical examples. Consult `Streamlit_Backup/` only when historical
+the modern core, services, tests, and canonical examples. Consult `main_bk_2026_Aug` only when historical
 behavior is relevant. Installation alone is not compatibility evidence.
 
 ## 6. Required evidence and tests
@@ -376,9 +376,9 @@ Complexity evidence is adversarial, not a restatement of implementation. The man
 must independently reconstruct upstream nested work, exercise multiple dimensions/sample/permutation counts,
 test the exact accept/reject boundary, and bind the browser default to the maximum supported model dimension.
 The dedicated CI policy job reruns those tests and rejects a plugin diff that does not refresh its manifest,
-declared Python/browser evidence, scientific validation, sync guide, and state record.
+declared Python and UI configuration evidence, scientific validation, sync guide, and state record.
 
-Product evidence: catalog schema; `/v1/execute`; mocked UI configuration/request; generic report rendering;
+Product evidence: catalog schema; `/v1/execute`; UI configuration/request unit tests; generic report rendering;
 real full-stack execution/report/export; production health and authentication boundary; and, when a real
 owner session is explicitly available, a focused authenticated live audit. Production APIs never expose the
 analysis catalog to an unauthenticated scout.
@@ -394,8 +394,6 @@ uv run pytest --cov=uncertaintycat_core --cov=services --cov-report=term-missing
 npm run typecheck
 npm run test:ts
 npm run build
-npm run test:e2e
-npm run test:e2e:full-stack
 docker build -f services/compute/Dockerfile -t uncertaintycat-compute:verification .
 docker build -f services/compute/Dockerfile.sandbox -t uncertaintycat-sandbox:verification .
 ```
@@ -428,23 +426,11 @@ git commit -m "feat: add <capability>"
 git push origin main
 ```
 
-The push triggers `.github/workflows/ci.yml`. Successful CI on `main` triggers `deploy.yml`, which builds the
-assets, applies forward-only D1 migrations, deploys the Worker and compute Sandbox image, checks `/health`, and
-runs production browser verification. The Worker can become healthy before the new Sandbox image has converged;
-the production suite therefore polls for the release-specific catalog contract within a bounded window.
-Observe both workflows to terminal success. Then verify:
-
-```bash
-curl --fail --silent --show-error https://uncertaintycat.com/health
-curl --fail --silent --show-error https://uncertaintycat.com/api/v1/analyses/catalog
-npm run test:e2e:production
-```
-
-Only run mutation-enabled production tests when disposable production data is authorized:
-
-```bash
-E2E_LIVE_MUTATIONS=true npm run test:e2e:production
-```
+The push starts the CI workflow. On success for current main, the production job
+applies forward-only D1 migrations, deploys the Worker and required Sandbox image,
+and verifies the exact revision at /health. When the compute image changes, exercise
+an authenticated method run against the new release. Use production fixtures only
+in authorized disposable projects.
 
 If CI fails, inspect exact logs, reproduce, fix forward, rerun the affected complete gate, and push a new
 commit. If deployment fails, never reverse a D1 migration or force-push. Diagnose and fix forward. For an app
@@ -653,7 +639,6 @@ Before acting, read completely:
 - uncertaintycat_core/runner.py
 - apps/web/src/pages/Workspace.tsx
 - .github/workflows/ci.yml
-- .github/workflows/deploy.yml
 
 Perform one complete intake cycle:
 

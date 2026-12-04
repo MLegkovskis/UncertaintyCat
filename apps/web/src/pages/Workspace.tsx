@@ -34,6 +34,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 
+import { ANALYSIS_DEFAULTS, analysisConfig, type ReliabilityMethod } from "../analysisConfig";
 import { api, readTextStream } from "../api";
 import { Markdown } from "../components/Markdown";
 import { ProjectNav } from "../components/ProjectNav";
@@ -98,77 +99,6 @@ const SCALAR_ANALYSES = new Set([
   "convergence",
   "reliability",
 ]);
-
-type ReliabilityMethod =
-  | "FORM"
-  | "SORM"
-  | "MONTE_CARLO"
-  | "DIRECTIONAL_SAMPLING"
-  | "SUBSET_SAMPLING";
-
-function analysisConfig(
-  key: string,
-  sampleSize: number,
-  model: ModelVersion,
-  reliability: {
-    method: ReliabilityMethod;
-    threshold: number;
-    operator: ">" | ">=" | "<" | "<=";
-    maximum_evaluations: number;
-    target_coefficient_of_variation?: number;
-    subset_sample_size?: number;
-  },
-  targetHsic: {
-    threshold: number;
-    operator: "<=" | ">=";
-    permutations: number;
-  },
-): Record<string, unknown> {
-  switch (key) {
-    case "ancova":
-      return {
-        training_size: Math.max(64, Math.min(sampleSize, 10_000)),
-        validation_size: Math.max(
-          64,
-          Math.min(Math.ceil(sampleSize / 2), 2_000),
-        ),
-        ancova_sample_size: Math.max(128, Math.min(sampleSize * 2, 20_000)),
-      };
-    case "sobol":
-      return { base_sample_size: Math.max(64, sampleSize) };
-    case "taylor":
-      return { validation_size: Math.max(64, Math.min(sampleSize, 5_000)) };
-    case "reliability":
-      return reliability;
-    case "target_hsic": {
-      const maximum = Number(
-        model.assessment?.recommendations.find(
-          (recommendation) => recommendation.capability === "target_hsic",
-        )?.safe_config?.maximum_sample_size ?? 250,
-      );
-      return {
-        sample_size: Math.max(50, Math.min(sampleSize, maximum)),
-        ...targetHsic,
-      };
-    }
-    case "hsic": {
-      const recommendation = model.assessment?.recommendations.find(
-        (candidate) => candidate.capability === "hsic",
-      );
-      const maximum = Number(
-        recommendation?.safe_config?.maximum_sample_size ?? 250,
-      );
-      return {
-        sample_size: Math.max(30, Math.min(sampleSize, maximum)),
-        permutations: Number(recommendation?.safe_config?.permutations ?? 100),
-      };
-    }
-    case "fast":
-      return { sample_size: Math.max(65, sampleSize) };
-    default:
-      return { sample_size: sampleSize };
-  }
-}
 
 function analysisIncompatibility(
   analysis: AnalysisCatalogEntry,
@@ -1134,7 +1064,7 @@ export function Workspace() {
     "eda",
     "sobol",
   ]);
-  const [sampleSize, setSampleSize] = useState(1000);
+  const [sampleSize, setSampleSize] = useState<number>(ANALYSIS_DEFAULTS.sampleSize);
   const [outputTarget, setOutputTarget] = useState(0);
   const [reliabilityMethod, setReliabilityMethod] =
     useState<ReliabilityMethod>("FORM");
@@ -1143,14 +1073,14 @@ export function Workspace() {
     ">" | ">=" | "<" | "<="
   >(">");
   const [reliabilityMaximumEvaluations, setReliabilityMaximumEvaluations] =
-    useState(20_000);
+    useState<number>(ANALYSIS_DEFAULTS.reliabilityEvaluations);
   const [reliabilityTargetCov, setReliabilityTargetCov] = useState(0.05);
-  const [subsetSampleSize, setSubsetSampleSize] = useState(2_000);
+  const [subsetSampleSize, setSubsetSampleSize] = useState<number>(ANALYSIS_DEFAULTS.subsetSampleSize);
   const [targetHsicThreshold, setTargetHsicThreshold] = useState(0);
   const [targetHsicOperator, setTargetHsicOperator] = useState<"<=" | ">=">(
     ">=",
   );
-  const [targetHsicPermutations, setTargetHsicPermutations] = useState(100);
+  const [targetHsicPermutations, setTargetHsicPermutations] = useState<number>(ANALYSIS_DEFAULTS.targetHsicPermutations);
   const [analysisSurrogateId, setAnalysisSurrogateId] =
     useState(requestedSurrogateId);
   const [error, setError] = useState<string>();

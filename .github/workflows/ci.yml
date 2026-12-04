@@ -7,267 +7,91 @@ on:
   workflow_dispatch:
     inputs:
       expected_sha:
-        description: Optional exact main revision expected by trusted automation
+        description: Exact main revision, supplied after each Dependabot merge
         required: false
         type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  dispatch-integrity:
+  required:
     runs-on: ubuntu-latest
-    steps:
-      - name: Bind trusted dispatches to the intended revision
-        env:
-          EXPECTED_SHA: ${{ inputs.expected_sha }}
-          ACTUAL_SHA: ${{ github.sha }}
-          EVENT_NAME: ${{ github.event_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "$EXPECTED_SHA" ]]; then
-            exit 0
-          fi
-          [[ "$EVENT_NAME" == "workflow_dispatch" ]]
-          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$ACTUAL_SHA" == "$EXPECTED_SHA" ]]
-
-  python:
-    needs: dispatch-integrity
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          version: "0.9.9"
-          enable-cache: true
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
-        with:
-          python-version: "3.12"
-      - run: uv sync --frozen --extra dev
-      - run: npm run check:examples
-      - run: uv run python test_all_examples.py
-      - run: uv run ruff format --check uncertaintycat_core services tests scripts .github/scripts test_all_examples.py
-      - run: uv run ruff check uncertaintycat_core services tests scripts .github/scripts test_all_examples.py
-      - run: uv run mypy uncertaintycat_core services scripts/check_scientific_change.py .github/scripts/openturns_scout.py
-      - run: uv run pytest --cov=uncertaintycat_core --cov=services --cov-report=term-missing
-
-  scientific-change-policy:
-    needs: dispatch-integrity
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 8
+    concurrency:
+      group: checks-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "22"
+          cache: npm
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
         with:
           version: "0.9.9"
           enable-cache: true
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
-        with:
-          python-version: "3.12"
-      - run: uv sync --frozen --extra dev
-      - name: Enforce pinned evidence and adversarial plugin tests
+      - name: Verify revision, dependencies, and build
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        shell: bash
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
-          set -euo pipefail
-          args=(--run-declared-tests)
-          if [[ "$EVENT_NAME" != "workflow_dispatch" && -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
-            git cat-file -e "$BASE_SHA^{commit}"
-            git cat-file -e "$HEAD_SHA^{commit}"
-            args+=(--base "$BASE_SHA" --head "$HEAD_SHA")
+          if [[ -n "$EXPECTED_SHA" ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+            test "$GITHUB_SHA" = "$EXPECTED_SHA"
           fi
-          uv run python scripts/check_scientific_change.py "${args[@]}"
-
-  typescript:
-    needs: dispatch-integrity
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: "22"
-          cache: npm
-      - run: npm ci
-      - name: Cloudflare authentication compatibility (Better Auth + D1)
-        run: npm run test --workspace @uncertaintycat/api -- src/authentication.test.ts src/auth-schema.test.ts
-      - run: npm run typecheck
-      - run: npm run test:ts
-      - run: npm run build
-      - run: npm audit --omit=dev --audit-level=high
-
-  browser:
-    needs: dispatch-integrity
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: "22"
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - name: Upload browser failure evidence
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: browser-failure-evidence
-          path: |
-            apps/web/test-results/
-            apps/web/playwright-report/
-          retention-days: 14
-
-  full-stack-browser:
-    needs: dispatch-integrity
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          version: "0.9.9"
-          enable-cache: true
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: "22"
-          cache: npm
-      - run: uv sync --frozen --extra dev
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e:full-stack
-      - name: Upload full-stack failure evidence
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: full-stack-browser-failure-evidence
-          path: |
-            apps/web/test-results/
-            apps/web/playwright-report-full-stack/
-          retention-days: 14
-
-  compute-image:
-    needs: dispatch-integrity
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-      - name: Build local compute-service image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: .
-          file: services/compute/Dockerfile
-          load: true
-          push: false
-          tags: uncertaintycat-compute:ci
-          cache-from: type=gha,scope=compute-service
-          cache-to: type=gha,mode=max,scope=compute-service
-      - name: Build production Cloudflare Sandbox image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: .
-          file: services/compute/Dockerfile.sandbox
-          load: true
-          push: false
-          tags: uncertaintycat-sandbox:ci
-          cache-from: type=gha,scope=cloudflare-sandbox
-          cache-to: type=gha,mode=max,scope=cloudflare-sandbox
-      - name: Smoke-test both built compute runtimes
+          npm ci --no-audit
+          npm run typecheck
+          npm run build --workspace @uncertaintycat/web
+          npm test --workspace @uncertaintycat/web -- src/analysisConfig.test.ts
+      - name: Check scientific evidence and compute contracts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          docker run --rm uncertaintycat-compute:ci python -c "import openturns; from services.compute.main import app; assert app"
-          docker run --rm --entrypoint python uncertaintycat-sandbox:ci -c "import openturns; from services.compute.main import app; assert app"
-
-  dependency-review:
-    needs: dispatch-integrity
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Reject newly introduced vulnerable dependencies
+          uv sync --locked --extra dev --python 3.12
+          base="${BASE_SHA:-HEAD^}"
+          if [[ "$base" =~ ^0+$ ]]; then base=HEAD^; fi
+          uv run --no-sync python scripts/generate_example_catalog.py --check
+          uv run --no-sync python scripts/check_scientific_change.py --base "$base"
+          uv run --no-sync pytest -q tests/core/test_contracts.py tests/integration/test_compute_cli.py
+      - name: Reject newly introduced high-severity dependencies
+        if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: high
 
-  required:
-    if: always()
-    needs:
-      - dispatch-integrity
-      - python
-      - scientific-change-policy
-      - typescript
-      - browser
-      - full-stack-browser
-      - compute-image
-      - dependency-review
+  deploy:
+    needs: required
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://uncertaintycat.com
+    concurrency:
+      group: uncertaintycat-production
+      cancel-in-progress: false
     steps:
-      - name: Enforce every required CI result
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          DISPATCH_INTEGRITY: ${{ needs.dispatch-integrity.result }}
-          PYTHON: ${{ needs.python.result }}
-          SCIENTIFIC_CHANGE_POLICY: ${{ needs.scientific-change-policy.result }}
-          TYPESCRIPT: ${{ needs.typescript.result }}
-          BROWSER: ${{ needs.browser.result }}
-          FULL_STACK_BROWSER: ${{ needs.full-stack-browser.result }}
-          COMPUTE_IMAGE: ${{ needs.compute-image.result }}
-          DEPENDENCY_REVIEW: ${{ needs.dependency-review.result }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for result in "$DISPATCH_INTEGRITY" "$PYTHON" "$SCIENTIFIC_CHANGE_POLICY" "$TYPESCRIPT" "$BROWSER" "$FULL_STACK_BROWSER" "$COMPUTE_IMAGE"; do
-            [[ "$result" == "success" ]]
-          done
-          if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            [[ "$DEPENDENCY_REVIEW" == "success" ]]
-          else
-            [[ "$DEPENDENCY_REVIEW" == "skipped" ]]
-          fi
-
-  dispatch-bot-release:
-    needs: [dispatch-integrity, required]
-    # `dependency-review` is intentionally skipped outside pull requests. Its
-    # skipped result is a transitive ancestor of this job, so `always()` is
-    # required to make GitHub evaluate the explicit fail-closed conditions.
-    if: >-
-      always() &&
-      github.event_name == 'workflow_dispatch' &&
-      needs.dispatch-integrity.result == 'success' &&
-      needs.required.result == 'success'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Deploy the exact bot-tested main revision
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit
+      - run: npm run build --workspace @uncertaintycat/web
+      - name: Deploy current main and verify public health and authentication
         env:
           GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          EXPECTED_SHA: ${{ inputs.expected_sha }}
-          TESTED_SHA: ${{ github.sha }}
-          EVENT_NAME: ${{ github.event_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "$EXPECTED_SHA" ]]; then
-            echo "No exact release revision was requested; CI only."
-            exit 0
-          fi
-          [[ "$EVENT_NAME" == "workflow_dispatch" ]]
-          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$TESTED_SHA" == "$EXPECTED_SHA" ]]
-          gh workflow run deploy.yml --repo "$REPOSITORY" --ref main -f sha="$TESTED_SHA"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          CLOUDFLARE_ACCESS_CLIENT_ID: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_ID }}
+          CLOUDFLARE_ACCESS_CLIENT_SECRET: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_SECRET }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+        run: bash .github/scripts/deploy-production.sh

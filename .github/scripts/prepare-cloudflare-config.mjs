@@ -18,6 +18,11 @@ const sourceText = await readFile(source, "utf8");
 const config = JSON.parse(sourceText.replace(/,\s*([}\]])/g, "$1"));
 config.d1_databases[0].database_id = databaseId;
 config.vars.AI_PROVIDER = aiProvider;
+if (process.env.GITHUB_SHA) config.vars.RELEASE_SHA = process.env.GITHUB_SHA;
+if (process.env.COMPUTE_IMAGE) {
+  config.containers[0].image = process.env.COMPUTE_IMAGE;
+  delete config.containers[0].image_build_context;
+}
 await writeFile(target, `${JSON.stringify(config, null, 2)}\n`, {
   mode: 0o600,
 });
