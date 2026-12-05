@@ -12,7 +12,8 @@ window.addEventListener("vite:preloadError", (event) => {
   const failure = (event as Event & { payload?: Error }).payload;
   const route = window.location.pathname;
   const retainedPage = /^\/(?:runs|reports|shared|operator\/reports)\/[^/]+\/?$/.test(route);
-  if (!navigator.onLine || !retainedPage || !/\/assets\/(?:RunPage|ReportPage)-[\w-]+\.js\b/.test(failure?.message ?? ""))
+  const assetFailure = /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|unable to preload css/i.test(failure?.message ?? "");
+  if (!navigator.onLine || !retainedPage || !assetFailure)
     return;
   // Revalidate the HTML once when a deployment retired a lazy report or run page.
   try {

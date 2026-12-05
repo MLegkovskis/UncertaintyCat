@@ -2391,25 +2391,17 @@ tbody tr:hover td {
   white-space: pre-wrap;
 }
 .python-source-view {
+  margin: 0;
+  padding: 12px;
+  max-width: 100%;
   max-height: 420px;
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: 5px;
   background: var(--panel);
-}
-.python-source-view .cm-editor {
-  min-height: 120px;
   color: var(--text);
-  background: var(--panel);
-  font: 11px/1.6 var(--font-mono);
-}
-.python-source-view .cm-scroller {
-  overflow: auto;
-}
-.python-source-view .cm-gutters {
-  color: var(--muted);
-  border-right: 1px solid var(--line);
-  background: var(--panel-2);
+  font: 12px/1.6 var(--font-mono);
+  tab-size: 4;
 }
 .model-source-actions {
   display: flex;

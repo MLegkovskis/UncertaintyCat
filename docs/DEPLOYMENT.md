@@ -71,8 +71,8 @@ Cloudflare's registry. Tags derive from the Git tree paths used by the build.
 The job builds and pushes a changed image before referencing it from the Worker.
 It applies forward-only D1 migrations, deploys assets, queue consumer, and bindings,
 then waits for the exact image rollout before checking the live revision and private API
-access. Obsolete browser assets remain available for 15 minutes so an open workspace can
-finish loading the chunks from its current build.
+access. Saved run and report pages can reload once if a deployment retired a browser
+chunk. The authoring workspace retains its explicit recovery control.
 
 Cloudflare activates the Worker before a Container rollout completes. Each production
 compute image carries its build fingerprint, which the Worker checks inside the Sandbox

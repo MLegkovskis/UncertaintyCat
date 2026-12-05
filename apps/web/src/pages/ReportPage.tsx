@@ -14,13 +14,11 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { api } from "../api";
 import { analysisDisplayName } from "../analysisNames";
+import { PythonSource } from "../components/PythonSource";
 import { ResultView } from "../components/ResultView";
 import { StatusBadge } from "../components/Status";
 import type { AnalysisResult, ModelMetadata } from "@uncertaintycat/contracts";
 
-const PythonSource = lazy(() => import("../components/PythonSource").then(
-  ({ PythonSource }) => ({ default: PythonSource }),
-));
 const ChatPanel = lazy(() => import("../components/ChatPanel").then(
   ({ ChatPanel }) => ({ default: ChatPanel }),
 ));
@@ -223,11 +221,8 @@ function MorrisReduction({
           {copyStatus && <p role="status">{copyStatus}</p>}
           {createdDefinition.isPending && <p role="status">Loading the retained reduced model source…</p>}
           {createdDefinition.isError && <div className="inline-error" role="alert"><p>The reduced model was saved, but its source could not be loaded. {createdDefinition.error.message}</p><button className="button secondary" disabled={createdDefinition.isFetching} onClick={() => void createdDefinition.refetch()}>Retry reduced model source</button></div>}
-          {createdDefinition.data?.definition.source && (
-            <Suspense fallback={<p role="status">Loading source viewer…</p>}>
-              <PythonSource source={createdDefinition.data.definition.source} label="Reduced Python model source" />
-            </Suspense>
-          )}
+          {createdDefinition.data?.definition.source &&
+            <PythonSource source={createdDefinition.data.definition.source} label="Reduced Python model source" />}
         </div>
       )}
       {error && <div className="inline-error" role="alert">{error}</div>}
@@ -503,9 +498,7 @@ export function ReportPage({
                     <p>Created {new Date(report.modelVersion.createdAt).toLocaleString()} · seed {report.seed} · {report.accuracyProfile} accuracy</p>
                     <ModelEquationSummary model={report.model} spec={visibleDefinition.builderSpec} />
                     <SymbolicDefinitionSummary spec={visibleDefinition.builderSpec} />
-                    <Suspense fallback={<p role="status">Loading source viewer…</p>}>
-                      <PythonSource source={visibleDefinition.source} label="Exact immutable Python model source" />
-                    </Suspense>
+                    <PythonSource source={visibleDefinition.source} label="Exact immutable Python model source" />
                     {!shared && (
                       <div className="model-source-actions">
                         <a className="button secondary small" href={`/api/v1/model-versions/${report.modelVersion.id}/source`} download><Download /> Source</a>

@@ -161,29 +161,17 @@ is labelled as OpenTURNS' local linear Gaussian approximation with bootstrap dis
 confidence guarantee. A successful fit is explicitly not evidence of global identifiability, causality, or
 validity outside the observed domain.
 
-Model validation records a versioned workflow recommendation. Assessment version `1.3.0` adds deterministic
-target-HSIC eligibility for at most twenty continuous inputs while retaining the requirement for a
-user-defined critical domain. Its validation outcome, deterministic facts,
-AI brief, and recommended route are rendered together so an assessment does not fragment across the
-authoring page. The deterministic rule prioritizes Morris at
-15 or more inputs, recommends an eligible surrogate above a measured five-second projection per 1,000
-evaluations, and otherwise recommends direct analysis. The selected AI provider explains validated metadata
-separately; it does not choose the route. The isolated validator produces
-bounded equation metadata for every Python model: closed-form LaTeX for reducible callbacks and symbolic
-formulas, or an exact formal `y=f(x)` mapping for procedural solvers and control flow. Authors may explicitly
-declare bounded governing LaTeX for procedural models. Curated reference equations take precedence. The
-authenticated Model Understanding request sends at most 32,000 model-source characters to the selected AI
-provider for a clearly labelled approximate LaTeX interpretation. The authoring surface retains one pending
-state until numerical validation, equation rendering, the AI brief, and the deterministic route are all ready;
-analysis controls remain locked and no intermediate equation or validation facts are exposed. The AI result is
-explanatory rather than numerical evidence and falls back to the deterministic mapping.
-The generated brief is not stored until a second AI pass has compared its equation to the same bounded source
-and facts and the result passes deterministic structural checks plus a real KaTeX parse. A non-renderable AI
-equation is replaced with the isolated validator's renderable equation metadata before persistence. Historical
-retained equations also receive a narrowly scoped display-time repair for joined `\\quad`/`\\qquad` control words.
-The deterministic workflow recommendation is gated on that same completed state, so it cannot appear ahead of
-Model Understanding. A forward-only D1 `equations_json` cache backfills existing immutable model versions
-without rewriting their historical `metadata_json` or R2 source.
+Validation records a versioned workflow recommendation, method applicability and resource-safe settings.
+The deterministic rule suggests Morris for 15–128 independent inputs, an eligible surrogate when the pilot
+projects more than five seconds per 1,000 source evaluations, and direct analysis in the other cases.
+Successful validation unlocks numerical analysis immediately. It exposes validated facts and bounded
+equations from the numerical service. Expression forms include closed-form LaTeX where derivable, an exact
+formal mapping for procedural solvers and control flow, and authored or curated reference equations.
+
+Model Understanding is a separate, optional request. It sends up to 32,000 source characters for a labelled
+approximate interpretation. OpenAI returns structured sections which the Worker validates, including a real
+KaTeX parse of the expressions. A rendered, deterministic equation is available as a fallback. An existing
+forward-only D1 equation cache retains derived display metadata alongside immutable model versions.
 
 Routes are split so the Python editor is loaded only in the model workspace. Reports are responsive HTML,
 lazy-load the plotting runtime, retain exact table/text fallbacks, and lazy-load `html2canvas`/`jsPDF` only
@@ -191,10 +179,10 @@ when the user requests a direct PDF download; machine-readable evidence is a sep
 
 ### `packages/contracts`
 
-Zod input schemas and TypeScript result types are shared by browser and Worker. Python remains the source
-of truth for analysis config/result contracts; CI typechecks both sides and integration tests exercise the
-HTTP serialization boundary. A future generator can derive the TypeScript catalog types from the
-compute OpenAPI document without changing clients.
+Zod input schemas and TypeScript result types are shared by browser and Worker. Python supplies the analysis
+catalog, including plugin, core and OpenTURNS versions. CI checks the generated Worker artifact and the
+contracts for the compute boundary. The browser and Worker share the admission arithmetic for Sobol, PCE
+and Morris, with independent tests against the numerical implementation.
 
 ## Run lifecycle
 

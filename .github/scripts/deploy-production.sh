@@ -47,7 +47,7 @@ trap 'rm -f "$secret_file"' EXIT
   printf 'OPENAI_API_KEY=%s\n' "$OPENAI_API_KEY"
 } > "$secret_file"
 wrangler deploy --config wrangler.generated.jsonc --secrets-file "$secret_file" \
-  --containers-rollout=immediate --old-asset-ttl 900
+  --containers-rollout=immediate
 
 container_api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/containers/applications"
 container_app="$(curl -fsS --max-time 10 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$container_api" |
