@@ -6,34 +6,41 @@ answers **what users and scientific work are retained right now**. Cloudflare's 
 
 ## Operator dashboard
 
-The React dashboard calls `GET /api/v1/operator/overview?hours=24|168|720`. The Worker requires a valid
-Cloudflare/Better Auth session and then matches the normalized identity email against `OPERATOR_EMAILS`.
-Anonymous requests receive 401; authenticated non-operators receive 403. The UI hides the Operations link for
-non-operators, but backend enforcement is authoritative.
+The React dashboard calls `GET /api/v1/operator/overview?hours=24|168|720&accounts=all|new|active`. The Worker
+checks the Better Auth session, a linked Cloudflare identity and the normalized email in `OPERATOR_EMAILS`.
+Anonymous requests receive 401. Authenticated users without operator access receive 403.
 
-The endpoint reads D1 only and returns:
+The endpoint reads D1 and returns these views.
 
-- all-time user, project, and retained-model counts;
-- run and analysis-task outcomes for the selected time window;
-- per-method volume, completion rate, and average recorded duration;
-- the 100 most recent runs, users, and projects;
-- the 100 newest failed analysis tasks, distribution fits, Model Understanding generations, and tasks whose
-  queued/running state has been unchanged for more than 15 minutes.
+- All-time registered account, retained project and retained model counts.
+- New accounts, distinct active accounts, and new accounts that started study work after joining during the window.
+- Signup and activity trends by UTC hour for 24 hours, or by UTC day for 7 and 30 days. The first and last
+  periods can be partial. Opening **View activity counts** shows the values behind both chart views.
+- Accounts filtered to all, newly registered, or active. Each row shows the registration date, activity in the
+  window, and most recent retained study action. The first 100 matches are sorted by registration date for
+  all and new accounts, and by most recent action for active accounts.
+- Run and analysis-task outcomes, per-method volume and duration, and up to 100 recent runs and projects.
+- Up to 100 recent failed analysis tasks, distribution fits, Model Understanding generations, and analysis
+  tasks that have been queued or running for more than 15 minutes.
 
-Stored errors are parsed into a bounded code and whitespace-normalized 240-character message. Source code,
-input/output samples, task configuration/result envelopes, dataset contents, report/chat text, AI prompts, and
-R2 keys are not selected or serialized. The response has `Cache-Control: private, no-store`. The browser
-refreshes every 30 seconds only while the view is open and offers a manual refresh; this is near-real-time D1
-state rather than a streaming event system.
+Activity counts use retained project creations, model saves, dataset uploads and run starts. An account is
+counted once per period and once for the whole window, regardless of how much work it started. Counts can
+change when projects or other retained records are deleted.
+
+Operator error text comes from an allowlist of fixed messages keyed by stored error code. The overview
+returns account and project metadata, counts and statuses. The response has `Cache-Control: private, no-store`.
+The browser refreshes every 30 seconds while the view is open and offers a manual refresh.
 
 Every project and run link stays within the operator surface rather than crossing into the owning user's
 workspace. `GET /api/v1/operator/projects/:projectId` provides a read-only drill-down across accounts with
 retained model-version metadata plus every retained run in 50-run pages, with every analysis task's
-status/timing and bounded failure diagnostics. The operator UI can traverse every page and open every retained
+status and timing. The operator UI can traverse every page and open every retained
 numerical report, so older analyses do not disappear behind a latest-results cap.
 Issue and recent-run deep links include a run identifier; the Worker resolves its retained-history page so an
 older run opens in view instead of silently falling back to the newest page.
 `GET /api/v1/operator/reports/:reportId` provides the corresponding persisted numerical report and charts.
+Project and report views use the same fixed error messages as the overview. Owners can review their run
+diagnostics in their own workspace.
 The operator report deliberately disables rerun, cancellation, sharing, model derivation, source download,
 and report chat so investigation cannot mutate the user's work. Both endpoints repeat the Worker-side operator
 authorization and return private, non-cacheable responses.

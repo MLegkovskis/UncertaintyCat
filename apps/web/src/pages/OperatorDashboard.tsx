@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import type { OperatorOverview } from "@uncertaintycat/contracts";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ApiError, type OperatorAccountFilter, type OperatorOverview } from "@uncertaintycat/contracts";
 import type { EChartsOption } from "echarts";
 import {
   Activity,
@@ -9,13 +9,13 @@ import {
   Database,
   FolderKanban,
   RefreshCw,
-  Users,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { api } from "../api";
 import { EChart } from "../components/EChart";
+import { OperatorAudience } from "../components/OperatorAudience";
 import { EmptyState, StatusBadge } from "../components/Status";
 
 type WindowHours = 24 | 168 | 720;
@@ -47,30 +47,26 @@ function issueLabel(kind: OperatorOverview["issues"][number]["kind"]): string {
 
 export function OperatorDashboard() {
   const [windowHours, setWindowHours] = useState<WindowHours>(168);
+  const [accountFilter, setAccountFilter] = useState<OperatorAccountFilter>("all");
   const overview = useQuery({
-    queryKey: ["operator-overview", windowHours],
-    queryFn: () => api.operatorOverview(windowHours),
+    queryKey: ["operator-overview", windowHours, accountFilter],
+    queryFn: () => api.operatorOverview(windowHours, accountFilter),
+    placeholderData: keepPreviousData,
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
   });
-  const data = overview.data;
+  const accessDenied = overview.error instanceof ApiError && [401, 403].includes(overview.error.status);
+  const data = accessDenied ? undefined : overview.data;
   const statusOption = useMemo<EChartsOption>(
     () => ({
-      tooltip: { trigger: "item" },
-      legend: { bottom: 0, textStyle: { fontSize: 10 } },
-      series: [
-        {
-          name: "Runs",
-          type: "pie",
-          radius: ["48%", "72%"],
-          center: ["50%", "44%"],
-          label: { formatter: "{b}\n{c}" },
-          data: (data?.runStatus ?? []).map((entry) => ({
-            name: entry.status.replaceAll("_", " "),
-            value: entry.count,
-          })),
-        },
-      ],
+      tooltip: { trigger: "axis", confine: true },
+      grid: { left: 20, right: 30, top: 24, bottom: 38, containLabel: true },
+      xAxis: { type: "value", minInterval: 1 },
+      yAxis: { type: "category", inverse: true, data: (data?.runStatus ?? []).map(({ status }) => status.replaceAll("_", " ")) },
+      series: [{
+        name: "Runs", type: "bar", barMaxWidth: 25, color: "#229c93",
+        data: (data?.runStatus ?? []).map(({ count }) => count),
+      }],
     }),
     [data?.runStatus],
   );
@@ -112,18 +108,12 @@ export function OperatorDashboard() {
     }),
     [data?.analyses],
   );
-
   return (
     <div className="page operations-page">
       <div className="page-heading split">
         <div>
-          <span className="section-kicker">Operations</span>
-          <h1>Application health.</h1>
-          <p>
-            Near-real-time D1 state for accounts, projects, runs, analyses, and
-            actionable failures. Private model source and numerical payloads are
-            never included.
-          </p>
+          <h1>Operations</h1>
+          <p>Track signups, study activity, and the health of analysis runs.</p>
         </div>
         <div className="operator-controls">
           <label>
@@ -157,8 +147,8 @@ export function OperatorDashboard() {
       )}
       {overview.isError && (
         <div className="error-banner" role="alert">
-          The operational snapshot could not be loaded. Retry or inspect
-          Cloudflare Workers Logs.
+          {accessDenied ? "A current operator session is required to view this page." :
+            "The operational snapshot could not be loaded. Retry or inspect Cloudflare Workers Logs."}
         </div>
       )}
       {data && (
@@ -174,7 +164,7 @@ export function OperatorDashboard() {
             <div>
               <strong>
                 {data.issues.length
-                  ? `${data.issues.length} operational issue${data.issues.length === 1 ? "" : "s"} need attention`
+                  ? `${data.issues.length} operational issue${data.issues.length === 1 ? " needs" : "s need"} attention`
                   : data.summary.activeTasks
                     ? `${data.summary.activeTasks} analysis task${data.summary.activeTasks === 1 ? " is" : "s are"} active`
                     : "No analysis failures in this window"}
@@ -186,37 +176,31 @@ export function OperatorDashboard() {
             </div>
           </div>
 
-          <section className="operator-kpis" aria-label="Operational summary">
-            <article>
-              <Users />
-              <span>Registered users</span>
-              <strong>{integer.format(data.summary.users)}</strong>
-              <small>all time</small>
-            </article>
+          <OperatorAudience
+            data={data}
+            filter={accountFilter}
+            onFilter={setAccountFilter}
+            refreshing={overview.isPlaceholderData}
+          />
+
+          <section className="operator-kpis operator-workload" aria-label="Analysis workload">
             <article>
               <FolderKanban />
               <span>Projects</span>
               <strong>{integer.format(data.summary.projects)}</strong>
-              <small>
-                {integer.format(data.summary.models)} retained models
-              </small>
+              <small>{integer.format(data.summary.newProjects)} created in this window · {integer.format(data.summary.models)} retained models</small>
             </article>
             <article>
               <Activity />
               <span>Runs</span>
               <strong>{integer.format(data.summary.runs)}</strong>
-              <small>
-                {metricRate(data.summary.runSuccessRate)} successful
-              </small>
+              <small>{data.summary.runSuccessRate === null ? "No completed runs" : `${percent.format(data.summary.runSuccessRate)} succeeded`}</small>
             </article>
             <article>
               <Database />
               <span>Analysis tasks</span>
               <strong>{integer.format(data.summary.tasks)}</strong>
-              <small>
-                {data.summary.activeTasks} active · {data.summary.failedTasks}{" "}
-                failed
-              </small>
+              <small>{data.summary.activeTasks} active · {data.summary.failedTasks} failed</small>
             </article>
           </section>
 
@@ -406,51 +390,7 @@ export function OperatorDashboard() {
             </div>
           </section>
 
-          <section className="operator-split">
-            <article className="operator-panel">
-              <header>
-                <div>
-                  <span className="section-kicker">Accounts</span>
-                  <h2>Users</h2>
-                </div>
-                <span>{data.users.length} shown</span>
-              </header>
-              <div
-                className="operator-table-wrap"
-                role="region"
-                aria-label="Users table"
-                tabIndex={0}
-              >
-                <table className="operator-table">
-                  <thead>
-                    <tr>
-                      <th>User</th>
-                      <th>Projects</th>
-                      <th>Runs</th>
-                      <th>Last activity</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.users.map((user) => (
-                      <tr key={user.id}>
-                        <td>
-                          <strong>{user.name}</strong>
-                          <small>{user.email}</small>
-                        </td>
-                        <td>{user.projectCount}</td>
-                        <td>
-                          {user.periodRunCount}
-                          {user.periodFailedRunCount
-                            ? ` · ${user.periodFailedRunCount} issues`
-                            : ""}
-                        </td>
-                        <td>{time(user.lastActivityAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </article>
+          <section>
             <article className="operator-panel">
               <header>
                 <div>

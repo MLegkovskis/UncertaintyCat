@@ -277,7 +277,7 @@ export function Shell({ children }: PropsWithChildren) {
                     {providers.includes("cloudflare") && (
                       <button
                         role="menuitem"
-                        onClick={() => void beginSignIn(`${window.location.origin}/`)}
+                        onClick={() => void beginSignIn(window.location.href)}
                         disabled={isSigningIn}
                       >
                         <Cloud /> {isSigningIn ? "Connecting to Cloudflare…" : "Continue with Cloudflare"}

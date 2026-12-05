@@ -364,12 +364,22 @@ export interface SessionPolicy {
   };
 }
 
+export type OperatorAccountFilter = "all" | "new" | "active";
+
 export interface OperatorOverview {
   generatedAt: string;
+  windowStartedAt: string;
   windowHours: 24 | 168 | 720;
   refreshAfterSeconds: number;
+  activityUnit: "hour" | "day";
+  accountFilter: OperatorAccountFilter;
+  matchedAccounts: number;
   summary: {
     users: number;
+    newUsers: number;
+    activeBuilders: number;
+    activatedNewUsers: number;
+    newProjects: number;
     projects: number;
     models: number;
     runs: number;
@@ -383,6 +393,15 @@ export interface OperatorOverview {
     runSuccessRate: number | null;
   };
   runStatus: Array<{ status: string; count: number }>;
+  activity: Array<{
+    bucketStart: string;
+    signups: number;
+    activeBuilders: number;
+    projects: number;
+    models: number;
+    datasets: number;
+    runs: number;
+  }>;
   analyses: Array<{
     key: string;
     total: number;
@@ -425,6 +444,9 @@ export interface OperatorOverview {
     email: string;
     registeredAt: string;
     projectCount: number;
+    periodProjectCount: number;
+    periodModelCount: number;
+    periodDatasetCount: number;
     periodRunCount: number;
     periodFailedRunCount: number;
     lastActivityAt: string | null;
@@ -771,8 +793,8 @@ export class ApiClient {
   example = (id: string) =>
     this.request<{ example: ExampleCatalogEntry }>(`/examples/${id}`);
   session = () => this.request<SessionPolicy>("/session");
-  operatorOverview = (hours: 24 | 168 | 720 = 168) =>
-    this.request<OperatorOverview>(`/operator/overview?hours=${hours}`);
+  operatorOverview = (hours: 24 | 168 | 720 = 168, accounts: OperatorAccountFilter = "all") =>
+    this.request<OperatorOverview>(`/operator/overview?hours=${hours}&accounts=${accounts}`);
   operatorProject = (projectId: string, page?: number, runId?: string) => {
     const query = new URLSearchParams();
     if (page !== undefined) query.set("page", String(page));

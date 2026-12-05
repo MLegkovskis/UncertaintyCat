@@ -56,8 +56,15 @@ Unauthenticated session discovery returns `authenticated: false` with an empty o
 a guest cookie, project, quota ledger, or any other durable identity. The public homepage uses hard-coded
 descriptive examples and never receives executable source from the API.
 
-`DEV_AUTH_BYPASS=true` exists only in Wrangler configurations used for loopback development. Production configuration must omit it and use a strong
-`BETTER_AUTH_SECRET`.
+Cloudflare OIDC uses PKCE, a one-time state, nonce verification and signed ID token verification. The Worker
+allows the supported sign-in, callback, session, sign-out and auth health routes. Auth responses are private
+and non-cacheable. CORS and Better Auth share the configured trusted origins, with loopback origins allowed
+only for loopback configurations. Cloudflare is the sole account provider and account linking is disabled.
+After sign-in, Better Auth returns the browser to the same-origin workspace page it requested.
+
+`DEV_AUTH_BYPASS=true` is honoured only when both the configured auth URL and the request host are loopback.
+Production requires a dedicated `BETTER_AUTH_SECRET`. Public auth routes return 503 if the secret is missing
+or equals the built-in loopback value.
 
 ## AI boundary
 
@@ -98,15 +105,15 @@ sentinel private fields and verify neither stdout nor the error envelope repeats
 Source-excluding shared reports render only source explicitly returned in that share response;
 they cannot reuse an owner's source from the same browser's query cache.
 
-`OPERATOR_EMAILS` is a comma-separated, case-insensitive allowlist evaluated only after Better Auth has
-resolved a valid Cloudflare identity. It is authorization configuration rather than a credential; production
-currently grants the application owner access. Hiding the navigation item is only a usability measure: the
-Worker independently returns HTTP 403 to every authenticated identity outside the allowlist, and HTTP 401 to
-anonymous requests.
+`OPERATOR_EMAILS` is a comma-separated, case-insensitive allowlist. Operator access requires a valid Better
+Auth session with an allowlisted email and a linked Cloudflare account for the same user ID. The linkage check
+also supports Cloudflare identities whose profiles omit the optional `email_verified` claim. The Worker
+returns HTTP 403 to authenticated users without operator access and HTTP 401 to anonymous requests.
 
 The operations response is private and `no-store`. It is bounded to 100 recent rows per collection and exposes
-only identifiers, names, email addresses, timestamps, statuses, counts, durations, analysis keys, and truncated
-public-safe error messages. It must never include Python source, dataset values, configuration/result JSON,
+only identifiers, names, email addresses, timestamps, statuses, counts, durations, analysis keys, and fixed
+allowlisted error messages. Raw stored error text stays in the owner's workspace, including for operator
+project and numerical report drill-downs. The overview must never include Python source, dataset values, configuration/result JSON,
 report-chat content, AI prompts, or artifact keys. Operator reads emit request/identity/window metadata to
 Workers Logs without including response data. See [OPERATIONS.md](OPERATIONS.md) for the complete data contract
 and incident workflow.

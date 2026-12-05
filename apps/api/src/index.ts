@@ -47,7 +47,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 
 import { ANALYSIS_CATALOG, OPENTURNS_VERSION, UQ_CORE_VERSION } from "./analysis-catalog.generated";
-import { createAuth, identityFor } from "./auth";
+import { authIsConfigured, cloudflareSignInAvailable, createAuth, identityFor, trustedBrowserOrigins } from "./auth";
 import {
   generationFailure,
   generationLeaseIsActive,
@@ -92,10 +92,12 @@ import {
 } from "./db";
 import type { Env, Identity, RunTaskMessage } from "./env";
 import { createReportBundle, encodeCsv } from "./exports";
+import { operatorAccountFilter } from "./operator-activity";
 import { comparisonHistory, planMorrisReduction, projectModelEvidence, readComparison } from "./project-models";
 import {
   loadOperatorOverview,
   loadOperatorProject,
+  operatorError,
   operatorWindow,
 } from "./operator";
 
@@ -235,14 +237,7 @@ app.use("*", async (c, next) => {
 app.use(
   "*",
   cors({
-    origin: (origin, c) => {
-      const allowed = [
-        c.env.PUBLIC_WEB_ORIGIN,
-        "http://127.0.0.1:5173",
-        "http://localhost:5173",
-      ];
-      return allowed.includes(origin) ? origin : null;
-    },
+    origin: (origin, c) => trustedBrowserOrigins(c.env).includes(origin) ? origin : null,
     credentials: true,
   }),
 );
@@ -259,7 +254,7 @@ app.use("/api/v1/*", async (c, next) => {
     await next();
     return;
   }
-  const identity = await identityFor(c);
+  const identity = await identityFor(c, c.req.path.startsWith("/api/v1/operator/"));
   if (!identity.authenticated) {
     return jsonError(
       c,
@@ -272,9 +267,28 @@ app.use("/api/v1/*", async (c, next) => {
   await next();
 });
 
-app.on(["GET", "POST"], "/api/auth/*", (c) =>
-  createAuth(c.env).handler(c.req.raw),
-);
+const authRoutes = new Set([
+  "GET /api/auth/ok",
+  "GET /api/auth/error",
+  "GET /api/auth/get-session",
+  "POST /api/auth/get-session",
+  "POST /api/auth/sign-in/social",
+  "POST /api/auth/sign-out",
+  "GET /api/auth/callback/cloudflare",
+  "POST /api/auth/callback/cloudflare",
+]);
+
+app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  if (!authRoutes.has(`${c.req.method} ${c.req.path}`))
+    return jsonError(c, 404, "auth_route_not_found", "This authentication operation is unavailable.");
+  const origin = c.req.header("Origin");
+  if (c.req.path.startsWith("/api/auth/sign-") && origin && !trustedBrowserOrigins(c.env).includes(origin))
+    return jsonError(c, 403, "auth_origin_rejected", "This origin cannot start or end a session.");
+  if (!authIsConfigured(c.env))
+    return jsonError(c, 503, "auth_unavailable", "Sign-in is temporarily unavailable.");
+  return createAuth(c.env).handler(c.req.raw);
+});
 
 app.on(["GET", "HEAD"], "/", (c) => {
   if (!c.env.ASSETS) return c.notFound();
@@ -293,14 +307,9 @@ app.get("/health", (c) =>
 );
 
 app.get("/api/v1/session", async (c) => {
-  const identity = await identityFor(c);
+  const identity = await identityFor(c, true);
   const ai = aiRuntime(c.env);
-  const providers =
-    c.env.CLOUDFLARE_ACCESS_CLIENT_ID &&
-    c.env.CLOUDFLARE_ACCESS_CLIENT_SECRET &&
-    c.env.CLOUDFLARE_ACCESS_ISSUER
-      ? (["cloudflare"] as const)
-      : [];
+  const providers = cloudflareSignInAvailable(c.env) ? (["cloudflare"] as const) : [];
   return c.json({
     identity,
     providers,
@@ -330,7 +339,7 @@ app.get("/api/v1/operator/overview", async (c) => {
     );
   }
   const windowHours = operatorWindow(c.req.query("hours"));
-  const overview = await loadOperatorOverview(c.env, windowHours);
+  const overview = await loadOperatorOverview(c.env, windowHours, operatorAccountFilter(c.req.query("accounts")));
   c.header("Cache-Control", "private, no-store");
   console.log(
     JSON.stringify({
@@ -3041,7 +3050,7 @@ async function loadRetainedReport(
       key: task.analysisKey,
       status: task.status,
       ...(task.result ? { result: task.result } : {}),
-      ...(task.error ? { error: task.error } : {}),
+      ...(task.error ? { error: ownerId ? task.error : operatorError(task.error.code) } : {}),
     })),
   };
 }

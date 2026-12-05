@@ -16,6 +16,7 @@ export function AuthenticatedRoute({ children }: PropsWithChildren) {
   if (session.data?.identity.authenticated) {
     return children;
   }
+  const signInAvailable = session.data?.providers.includes("cloudflare");
 
   return (
     <div className="page auth-required-page">
@@ -27,22 +28,22 @@ export function AuthenticatedRoute({ children }: PropsWithChildren) {
           Models, datasets, executions, reports, shared evidence, and AI
           conversations are private to an authenticated UncertaintyCat account.
         </p>
-        {session.isError ? (
-          <div>
-            <p className="error-copy" role="alert">The session service is unavailable. Your private workspace stays locked until it can be checked.</p>
-            <button className="button secondary" type="button" disabled={session.isFetching} onClick={() => void session.refetch()}>
-              {session.isFetching ? "Checking session…" : "Retry session check"}
-            </button>
-          </div>
-        ) : (
+        {signInAvailable ? (
           <button
             className="button primary"
             type="button"
-            onClick={() => void beginSignIn(`${window.location.origin}/`)}
+            onClick={() => void beginSignIn(window.location.href)}
             disabled={isSigningIn}
           >
             <Cloud /> {isSigningIn ? "Connecting to Cloudflare…" : "Continue with Cloudflare"}
           </button>
+        ) : (
+          <div>
+            <p className="error-copy" role="alert">Sign-in is temporarily unavailable. Please try again shortly.</p>
+            <button className="button secondary" type="button" disabled={session.isFetching} onClick={() => void session.refetch()}>
+              {session.isFetching ? "Checking session…" : "Retry session check"}
+            </button>
+          </div>
         )}
         {signInError && <p className="error-copy" role="alert">{signInError}</p>}
       </section>

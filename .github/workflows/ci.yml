@@ -46,6 +46,7 @@ jobs:
           npm run typecheck
           npm run build --workspace @uncertaintycat/web
           npm test --workspace @uncertaintycat/web -- src/analysisConfig.test.ts
+          npm test --workspace @uncertaintycat/api -- src/authentication.test.ts src/operator-overview.test.ts
       - name: Check scientific evidence and compute contracts
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
