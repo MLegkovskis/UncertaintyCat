@@ -1,4 +1,4 @@
-import { rankSobolSampleLimit, type ModelAssessment, type ModelMetadata } from "@uncertaintycat/contracts";
+import { isExperimentAnalysis, rankSobolSampleLimit, type ModelAssessment, type ModelMetadata } from "@uncertaintycat/contracts";
 
 export const ANALYSIS_DEFAULTS = {
   sampleSize: 1_000,
@@ -14,6 +14,25 @@ export type ReliabilityMethod =
   | "DIRECTIONAL_SAMPLING"
   | "SUBSET_SAMPLING";
 
+export type ReliabilityConfig = {
+  method: ReliabilityMethod;
+  threshold: number;
+  operator: ">" | ">=" | "<" | "<=";
+  maximum_evaluations: number;
+  target_coefficient_of_variation?: number;
+  subset_sample_size?: number;
+};
+
+export type TargetHsicConfig = {
+  threshold: number;
+  operator: "<=" | ">=";
+  permutations: number;
+};
+
+export function usesSharedSampleSize(key: string) {
+  return key !== "sobol" && key !== "reliability" && !isExperimentAnalysis(key);
+}
+
 export function analysisConfig(
   key: string,
   sampleSize: number,
@@ -21,19 +40,8 @@ export function analysisConfig(
     assessment?: Pick<ModelAssessment, "recommendations"> | null;
     metadata?: Pick<ModelMetadata, "input_dimension" | "output_dimension">;
   },
-  reliability: {
-    method: ReliabilityMethod;
-    threshold: number;
-    operator: ">" | ">=" | "<" | "<=";
-    maximum_evaluations: number;
-    target_coefficient_of_variation?: number;
-    subset_sample_size?: number;
-  },
-  targetHsic: {
-    threshold: number;
-    operator: "<=" | ">=";
-    permutations: number;
-  },
+  reliability: ReliabilityConfig,
+  targetHsic: TargetHsicConfig,
   sobol: { base_sample_size?: number; second_order: boolean } = { second_order: false },
 ): Record<string, unknown> {
   switch (key) {

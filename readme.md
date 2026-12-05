@@ -40,6 +40,8 @@ Each project lists original, reduced, calibrated and surrogate models with their
 
 The catalog calls generic random-sampling output analysis **Uncertainty Propagation**, not “Monte Carlo analysis.” Monte Carlo is its sampling design. OpenTURNS expectation convergence remains a separate method with a distinct stopping criterion and convergence evidence.
 
+In the run composer, selecting an analysis opens any dedicated settings inside its card. Unavailable methods open the validation reason in the same place. **Shared run settings** name the selected methods that use each input, and **Run selection** shows the output and effective workload for each task. Enter the engineering failure threshold explicitly for reliability analysis.
+
 ## Architecture
 
 ```text

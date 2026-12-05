@@ -1,0 +1,314 @@
+.analysis-composer {
+  --composer-padding: clamp(14px, 3vw, 28px);
+  container-type: inline-size;
+  min-width: 0;
+  scroll-margin-top: 85px;
+}
+
+.composer-heading,
+.composer-review-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.composer-heading {
+  padding: 24px var(--composer-padding) 18px;
+}
+.composer-heading h2 {
+  margin: 0;
+  font-size: clamp(21px, 3vw, 28px);
+}
+.composer-heading p,
+.composer-review-heading p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.composer-shared,
+.composer-review,
+.composer-message {
+  margin: 0 var(--composer-padding) 22px;
+}
+.composer-shared,
+.composer-review {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+.composer-shared h3,
+.composer-review h3,
+.composer-group h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.composer-shared h3 {
+  margin-bottom: 12px;
+  scroll-margin-top: 85px;
+}
+.composer-catalog,
+.composer-group {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.composer-catalog {
+  gap: 22px;
+  padding: 0 var(--composer-padding) 24px;
+}
+.analysis-methods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.analysis-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  scroll-margin-top: 85px;
+}
+.analysis-card:hover {
+  border-color: color-mix(in srgb, var(--cyan) 45%, var(--line));
+}
+.analysis-card.selected {
+  border-color: color-mix(in srgb, var(--cyan) 65%, var(--line));
+  background: color-mix(in srgb, var(--cyan) 5%, var(--panel));
+}
+.analysis-card.unavailable {
+  background: var(--panel-2);
+}
+.method-select {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.method-select > input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: var(--cyan-strong);
+}
+.method-select > svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.method-unavailable {
+  border: 0;
+  border-radius: inherit;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.method-copy {
+  display: grid;
+  gap: 4px;
+}
+.method-copy strong {
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.method-description,
+.method-footer > span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.method-why {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--cyan);
+  font-size: 12px;
+  font-weight: 650;
+}
+.method-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 14px 12px;
+}
+.method-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--text);
+  background: var(--panel);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.method-why svg,
+.method-disclosure svg {
+  width: 14px;
+  height: 14px;
+}
+.method-select[aria-expanded="true"] .method-why svg,
+.method-disclosure[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.method-details:not([hidden]) {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 9px 9px;
+  background: var(--panel-2);
+}
+.method-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+.composer-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.composer-field label,
+.method-checkbox {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+}
+.composer-field :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--panel);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.composer-field :is(input, select):focus-visible,
+.method-disclosure:focus-visible,
+.method-unavailable:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.composer-field small,
+.method-assumptions,
+.method-note,
+.method-reason p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.method-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+}
+.method-checkbox input {
+  accent-color: var(--cyan-strong);
+}
+.method-note,
+.method-reason {
+  grid-column: 1 / -1;
+  padding: 9px 10px;
+  border-left: 3px solid var(--cyan);
+  border-radius: 4px;
+  background: var(--panel);
+}
+.method-note.warning,
+.method-reason {
+  border-left-color: var(--orange);
+}
+.method-reason strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 13px;
+}
+.method-errors,
+.method-needs-input,
+.composer-plan-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+.method-errors,
+.method-assumptions p {
+  margin: 0;
+}
+.method-errors {
+  padding-left: 18px;
+}
+.method-needs-input {
+  margin: 0 14px 12px;
+}
+.method-assumptions summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.method-assumptions p {
+  padding-top: 4px;
+}
+.composer-review {
+  scroll-margin-top: 85px;
+}
+.composer-review .run-button {
+  min-width: 145px;
+}
+.composer-review > .method-note {
+  margin-top: 10px;
+}
+.composer-plan {
+  display: grid;
+  gap: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.composer-plan li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.55fr) minmax(0, 1fr);
+  gap: 8px 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.composer-plan a,
+.composer-review .method-note a {
+  color: var(--cyan);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@container (max-width: 690px) {
+  .analysis-methods { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 500px) {
+  .composer-plan li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .composer-review-heading .run-button { width: 100%; }
+}

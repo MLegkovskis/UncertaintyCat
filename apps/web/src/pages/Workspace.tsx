@@ -1,41 +1,20 @@
 import { python } from "@codemirror/lang-python";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import CodeMirror from "@uiw/react-codemirror";
-import type {
-  AnalysisCatalogEntry,
-  ExampleCatalogEntry,
-  InputDesignConfig,
-  ModelVersion,
-  QuantileConfidenceConfig,
-} from "@uncertaintycat/contracts";
 import {
-  boundedSubsetConfigSchema,
-  designConfigurationError,
   experimentConfigurationError,
-  experimentModelError,
-  INPUT_DESIGN_DEFAULTS,
-  inputDesignPointLimit,
-  isExperimentAnalysis,
-  MAXIMUM_DESIGN_DIMENSION,
-  MAXIMUM_SOBOL_INTERACTION_DIMENSION,
-  MINIMUM_SOBOL_BASE_SIZE,
   QUANTILE_CONFIDENCE_DEFAULTS,
-  quantileSampleLimit,
-  rankSobolModelError,
-  rankSobolSampleLimit,
-  sobolBudget,
-  subsetSamplingIncompatibility,
+  type ExampleCatalogEntry,
+  type ModelVersion,
+  type QuantileConfidenceConfig,
 } from "@uncertaintycat/contracts";
 import {
-  Beaker,
   ArrowRight,
   ArrowDown,
   ArrowUp,
   Check,
   Code2,
-  FlaskConical,
   Gauge,
-  Play,
   Plus,
   Save,
   SlidersHorizontal,
@@ -52,9 +31,8 @@ import {
   useSearchParams,
 } from "react-router-dom";
 
-import { ANALYSIS_DEFAULTS, analysisConfig, type ReliabilityMethod } from "../analysisConfig";
 import { api } from "../api";
-import { InputDesignSettings, QuantileSettings } from "../components/ExperimentSettings";
+import { AnalysisComposer } from "../components/AnalysisComposer";
 import { ProjectNav } from "../components/ProjectNav";
 import {
   buildSymbolicModel,
@@ -74,70 +52,16 @@ const ModelMarkdown = lazy(() => import("../components/Markdown").then(
   ({ Markdown }) => ({ default: Markdown }),
 ));
 
-const SCALAR_ANALYSES = new Set([
-  "ancova",
-  "sobol",
-  "rank_sobol",
-  "fast",
-  "hsic",
-  "target_hsic",
-  "taylor",
-  "convergence",
-  "reliability",
-  "quantile_confidence",
-]);
-const PROPAGATION_ANALYSES = new Set(["monte_carlo", "quantile_confidence", "eda", "convergence", "space_filling_design"]);
-
-function analysisIncompatibility(
-  analysis: AnalysisCatalogEntry,
-  model: ModelVersion | undefined,
-  useSurrogate: boolean,
-) {
-  if (!model) return undefined;
-  if (analysis.key === "sobol" && model.metadata.input_dimension > MAXIMUM_DESIGN_DIMENSION)
-    return "Sobol analysis is limited to 64 inputs. Use screening to reduce the model.";
-  const assessed = model.assessment?.recommendations.find(
-    (recommendation) => recommendation.capability === analysis.key,
-  );
-  if (assessed?.status === "incompatible") {
-    return (
-      assessed.compatibility_warnings[0] ??
-      "Incompatible with this validated model"
-    );
-  }
-  if (isExperimentAnalysis(analysis.key))
-    return experimentModelError(analysis.key, model.metadata, useSurrogate);
-  if (analysis.key === "rank_sobol")
-    return rankSobolModelError(model.metadata, useSurrogate);
-  const dependent = Boolean(model.metadata.dependent_inputs);
-  if (analysis.requires_dependent_inputs && !dependent) {
-    return "Requires a dependent input copula";
-  }
-  if (!analysis.supports_dependent_inputs && dependent) {
-    return "Requires independent inputs";
-  }
-  return undefined;
-}
-
-function analysisBudgetGuidance(key: string, sampleSize: number, model: ModelVersion) {
-  if (isExperimentAnalysis(key)) return undefined;
-  if (!Number.isInteger(sampleSize) || sampleSize < 64 || sampleSize > 20_000) return undefined;
-  const count = (value: number) => value.toLocaleString();
-  if (key === "reliability") return "Uses the failure event and stopping controls above, independently of the standard sample budget.";
-  if (key === "sobol") return "Uses the separate Sobol design settings above.";
-  if (key === "rank_sobol") {
-    const maximum = rankSobolSampleLimit(model.metadata);
-    return `${count(Math.min(sampleSize, maximum))} independent evaluations. This model supports up to ${count(maximum)} for this method.`;
-  }
-  if (key === "fast") return `${count(Math.max(65, sampleSize))} samples per input, for about ${count(Math.max(65, sampleSize) * model.metadata.input_dimension)} model evaluations.`;
-  if (key === "taylor") return `${count(Math.min(sampleSize, 5_000))} independent validation samples (composer cap 5,000), plus local derivatives controlled by OpenTURNS. Validation measures how well the local approximation generalizes.`;
-  if (key === "ancova") return `${count(Math.min(sampleSize, 10_000))} model-training points and ${count(Math.max(64, Math.min(Math.ceil(sampleSize / 2), 2_000)))} independent validation points; ${count(Math.max(128, Math.min(sampleSize * 2, 20_000)))} samples of the fitted decomposition. Dependent hold-out validation must meet the core acceptance rule.`;
-  if (key === "hsic" || key === "target_hsic") {
-    const safe = model.assessment?.recommendations.find((item) => item.capability === key)?.safe_config;
-    const maximum = Number(safe?.maximum_sample_size ?? 250);
-    return `${count(Math.min(sampleSize, maximum))} effective samples, capped at ${count(maximum)} for quadratic kernel work.${key === "hsic" ? ` Uses ${count(Number(safe?.permutations ?? 100))} permutation replicates from the validated safe configuration; more samples increase kernel work quadratically.` : " Uses the target region and permutation controls above."}`;
-  }
-  return `${count(sampleSize)} samples from the declared input distribution.`;
+function quantileFromLink(params: URLSearchParams): QuantileConfidenceConfig | undefined {
+  const bound = params.get("bound");
+  const config: QuantileConfidenceConfig = {
+    ...QUANTILE_CONFIDENCE_DEFAULTS,
+    sample_size: null,
+    probability: Number(params.get("probability")),
+    confidence: Number(params.get("confidence")),
+    bound: bound === "lower" || bound === "two_sided" ? bound : "upper",
+  };
+  return experimentConfigurationError("quantile_confidence", config, 1, 1) ? undefined : config;
 }
 
 function GuidedBuilder({
@@ -789,10 +713,6 @@ export function Workspace() {
     queryKey: ["session-policy"],
     queryFn: api.session,
   });
-  const catalogQuery = useQuery({
-    queryKey: ["catalog"],
-    queryFn: api.catalog,
-  });
   const examplesQuery = useQuery({
     queryKey: ["examples"],
     queryFn: api.examples,
@@ -829,41 +749,6 @@ export function Workspace() {
     copula: { kind: "independent", correlation: identityCorrelation(2) },
   }));
   const [savedModel, setSavedModel] = useState<ModelVersion>();
-  const [selected, setSelected] = useState<string[]>([
-    quantileHandoff ? "quantile_confidence" : reliabilityHandoff ? "reliability" : "monte_carlo",
-  ]);
-  const [sampleSize, setSampleSize] = useState<number>(ANALYSIS_DEFAULTS.sampleSize);
-  const [quantile, setQuantile] = useState<QuantileConfidenceConfig>(() => {
-    const initial = { ...QUANTILE_CONFIDENCE_DEFAULTS, sample_size: null };
-    if (!quantileHandoff) return initial;
-    const bound = searchParams.get("bound");
-    const config: QuantileConfidenceConfig = {
-      ...initial,
-      probability: Number(searchParams.get("probability")),
-      confidence: Number(searchParams.get("confidence")),
-      bound: bound === "lower" || bound === "two_sided" ? bound : "upper",
-    };
-    return experimentConfigurationError("quantile_confidence", config, 1, 1) ? initial : config;
-  });
-  const [inputDesign, setInputDesign] = useState<InputDesignConfig>(INPUT_DESIGN_DEFAULTS);
-  const [requestedSobolSize, setRequestedSobolSize] = useState<number>();
-  const [requestedSobolInteractions, setRequestedSobolInteractions] = useState(false);
-  const [outputTarget, setOutputTarget] = useState(0);
-  const [reliabilityMethod, setReliabilityMethod] =
-    useState<ReliabilityMethod>(reliabilityHandoff ? "MONTE_CARLO" : "FORM");
-  const [reliabilityThreshold, setReliabilityThreshold] = useState(reliabilityHandoff ? NaN : 0);
-  const [reliabilityOperator, setReliabilityOperator] = useState<
-    ">" | ">=" | "<" | "<="
-  >(">");
-  const [reliabilityMaximumEvaluations, setReliabilityMaximumEvaluations] =
-    useState<number>(ANALYSIS_DEFAULTS.reliabilityEvaluations);
-  const [reliabilityTargetCov, setReliabilityTargetCov] = useState(0.05);
-  const [subsetSampleSize, setSubsetSampleSize] = useState<number>(ANALYSIS_DEFAULTS.subsetSampleSize);
-  const [targetHsicThreshold, setTargetHsicThreshold] = useState(0);
-  const [targetHsicOperator, setTargetHsicOperator] = useState<"<=" | ">=">(
-    ">=",
-  );
-  const [targetHsicPermutations, setTargetHsicPermutations] = useState<number>(ANALYSIS_DEFAULTS.targetHsicPermutations);
   const [analysisSurrogateId, setAnalysisSurrogateId] =
     useState(requestedSurrogateId);
   const [error, setError] = useState<string>();
@@ -872,8 +757,6 @@ export function Workspace() {
     authoringRevision.current += 1;
     setSavedModel(undefined);
     setAnalysisSurrogateId("");
-    setRequestedSobolSize(undefined);
-    setRequestedSobolInteractions(false);
     setError(undefined);
   };
   const projects = projectsQuery.data?.projects ?? [];
@@ -886,15 +769,6 @@ export function Workspace() {
     queryFn: () => api.getModelDefinition(sourceModelId),
     enabled: Boolean(sourceModelId),
   });
-  useEffect(() => {
-    const requested = savedModel?.id === sourceModelId && Number.isInteger(requestedQuantileOutput) &&
-      requestedQuantileOutput >= 0 && requestedQuantileOutput < savedModel.metadata.output_dimension;
-    setOutputTarget(requested ? requestedQuantileOutput : 0);
-  }, [savedModel?.id, sourceModelId, requestedQuantileOutput]);
-  useEffect(() => {
-    const pilot = savedModel?.assessment?.profile.pilot_outputs[outputTarget];
-    if (pilot) setTargetHsicThreshold(pilot.mean);
-  }, [outputTarget, savedModel?.id]);
   useEffect(() => {
     if (
       !modelAssessmentReady ||
@@ -991,42 +865,6 @@ export function Workspace() {
         : "",
     [builderSpec],
   );
-  const directAnalyses = useMemo(
-    () =>
-      (catalogQuery.data?.analyses ?? []).filter(
-        (analysis) =>
-          !["calibration_nlls", "morris", "pce", "gpr"].includes(analysis.key),
-      ),
-    [catalogQuery.data],
-  );
-  const analysisGroups = useMemo(
-    () => [
-      {
-        title: "Uncertainty & experiment design",
-        description:
-          "Design operating points, propagate input uncertainty and characterize responses.",
-        analyses: directAnalyses.filter((analysis) => PROPAGATION_ANALYSES.has(analysis.key)),
-      },
-      {
-        title: "Sensitivity & reliability",
-        description:
-          "Rank influential inputs or estimate a clearly defined failure event.",
-        analyses: directAnalyses.filter((analysis) => !PROPAGATION_ANALYSES.has(analysis.key)),
-      },
-    ],
-    [directAnalyses],
-  );
-  useEffect(() => {
-    if (!savedModel) return;
-    setSelected((current) =>
-      current.filter((key) => {
-        const analysis = directAnalyses.find(
-          (candidate) => candidate.key === key,
-        );
-        return !analysis || !analysisIncompatibility(analysis, savedModel, Boolean(analysisSurrogateId));
-      }),
-    );
-  }, [analysisSurrogateId, directAnalyses, savedModel]);
   const selectExample = (example: ExampleCatalogEntry) => {
     invalidateDefinition();
     setSelectedExampleId(example.id);
@@ -1107,100 +945,6 @@ export function Workspace() {
     },
   });
   const modelAssessmentPending = saveModel.isPending;
-  const analysisComposerLocked = !modelAssessmentReady;
-  const subsetReason = savedModel
-    ? subsetSamplingIncompatibility(savedModel.assessment, outputTarget)
-    : undefined;
-  const subsetConfig = {
-    method: "SUBSET_SAMPLING" as const,
-    threshold: reliabilityThreshold,
-    operator: reliabilityOperator,
-    maximum_evaluations: reliabilityMaximumEvaluations,
-    subset_sample_size: subsetSampleSize,
-  };
-  const subsetConfigInvalid = !boundedSubsetConfigSchema.safeParse(subsetConfig).success;
-  const subsetSelected = selected.includes("reliability") && reliabilityMethod === "SUBSET_SAMPLING";
-  const reliabilitySimulation = ["MONTE_CARLO", "DIRECTIONAL_SAMPLING"].includes(reliabilityMethod);
-  const dimension = savedModel?.metadata.input_dimension ?? 1;
-  const outputDimension = savedModel?.metadata.output_dimension ?? 1;
-  const sobolInteractionsAvailable = dimension >= 2 && dimension <= MAXIMUM_SOBOL_INTERACTION_DIMENSION;
-  const sobolSecondOrder = requestedSobolInteractions && sobolInteractionsAvailable;
-  const sobolPlan = sobolBudget(dimension, sobolSecondOrder, requestedSobolSize);
-  const sobolConfig = { base_sample_size: sobolPlan.baseSize, second_order: sobolSecondOrder };
-  const experimentConfigs = { quantile_confidence: quantile, space_filling_design: inputDesign };
-  const configurationErrors: string[] = [];
-  const hasStandardBudget = selected.some((key) => key !== "sobol" && key !== "reliability" && !isExperimentAnalysis(key));
-  if (hasStandardBudget &&
-      (!Number.isInteger(sampleSize) || sampleSize < 64 || sampleSize > 20_000))
-    configurationErrors.push("Standard sample budget must be a whole number from 64 to 20,000.");
-  for (const key of selected.filter(isExperimentAnalysis)) {
-    const reason = experimentConfigurationError(
-      key, experimentConfigs[key], dimension, outputDimension, SCALAR_ANALYSES.has(key) ? [outputTarget] : [],
-    );
-    if (reason) configurationErrors.push(reason);
-  }
-  if (selected.includes("sobol")) {
-    const reason = designConfigurationError("sobol", sobolConfig, dimension);
-    if (reason) configurationErrors.push(reason);
-  }
-  if (selected.includes("target_hsic")) {
-    if (!Number.isFinite(targetHsicThreshold))
-      configurationErrors.push("Enter a finite output threshold for the target region.");
-    if (!Number.isInteger(targetHsicPermutations) || targetHsicPermutations < 0 || targetHsicPermutations > 100)
-      configurationErrors.push("Target-domain HSIC permits 0–100 whole permutation replicates in this composer.");
-  }
-  if (selected.includes("reliability")) {
-    if (!Number.isFinite(reliabilityThreshold))
-      configurationErrors.push("Enter a finite threshold for the failure event.");
-    const maximum = subsetSelected ? 50_000 : 2_000_000;
-    if (!Number.isInteger(reliabilityMaximumEvaluations) || reliabilityMaximumEvaluations < 100 || reliabilityMaximumEvaluations > maximum)
-      configurationErrors.push(`Maximum evaluations must be a whole number from 100 to ${maximum.toLocaleString()}.`);
-    if (reliabilitySimulation && (!Number.isFinite(reliabilityTargetCov) || reliabilityTargetCov <= 0 || reliabilityTargetCov > 1))
-      configurationErrors.push("Target coefficient of variation must be greater than 0 and no more than 1.");
-  }
-  const createRun = useMutation({
-    mutationFn: async () => {
-      if (!savedModel || !modelAssessmentReady) throw new Error("Validate and assess the current model first.");
-      if (configurationErrors.length) throw new Error(configurationErrors[0]);
-      if (subsetSelected && (subsetReason || subsetConfigInvalid))
-        throw new Error(subsetReason ?? "Correct the subset population and total budget before running.");
-      const reliability = reliabilityMethod === "SUBSET_SAMPLING" ? subsetConfig : {
-        method: reliabilityMethod,
-        threshold: reliabilityThreshold,
-        operator: reliabilityOperator,
-        maximum_evaluations: reliabilityMaximumEvaluations,
-        ...(reliabilitySimulation ? { target_coefficient_of_variation: reliabilityTargetCov } : {}),
-      };
-      const targetHsic = {
-        threshold: targetHsicThreshold,
-        operator: targetHsicOperator,
-        permutations: targetHsicPermutations,
-      };
-      const analyses = selected.map((key) => ({
-        analysisKey: key,
-        config: isExperimentAnalysis(key)
-          ? experimentConfigs[key]
-          : analysisConfig(key, sampleSize, savedModel, reliability, targetHsic, sobolConfig),
-        outputTargets: SCALAR_ANALYSES.has(key) ? [outputTarget] : [],
-      }));
-      return api.createRun({
-        modelVersionId: savedModel.id,
-        ...(analysisSurrogateId
-          ? { surrogateModelId: analysisSurrogateId }
-          : {}),
-        analyses,
-        seed: 42,
-        accuracyProfile: "standard",
-        idempotencyKey: crypto.randomUUID(),
-      });
-    },
-    onSuccess: ({ run }) => navigate(`/runs/${run.id}`),
-    onError: (caught) =>
-      setError(
-        caught instanceof Error ? caught.message : "Run could not be created.",
-      ),
-  });
-
   return (
     <div className="page workspace-page">
       <ProjectNav
@@ -1425,512 +1169,14 @@ export function Workspace() {
           </div>
         </div>
       )}
-      <section
-        id="direct-analyses"
-        className={`analysis-composer ${analysisComposerLocked ? "disabled-panel" : ""}`}
-        aria-disabled={analysisComposerLocked}
-        aria-busy={modelAssessmentPending}
-      >
-        {analysisComposerLocked ? (
-          <div className="analysis-lock-note" role="status">
-            <ScanSearch />
-            <div>
-              <strong>{modelAssessmentPending ? "Checking available analyses…" : "Validate the model to choose analyses"}</strong>
-              <small>Validation checks which methods and sample sizes suit this model.</small>
-            </div>
-          </div>
-        ) : (
-        <fieldset className="analysis-composer-fields">
-          <legend className="sr-only">Direct analysis configuration</legend>
-          <div className="composer-heading">
-            <div>
-              <span className="section-kicker">Run composer</span>
-              <h2>Choose what to analyse.</h2>
-            </div>
-            <div className="composer-controls">
-              {hasStandardBudget && <label className="sample-budget">
-                <span>Standard sample budget</span>
-                <input
-                  type="number"
-                  min="64"
-                  max="20000"
-                  step="1"
-                  aria-describedby="sample-budget-help"
-                  value={Number.isFinite(sampleSize) ? sampleSize : ""}
-                  onChange={(event) =>
-                    setSampleSize(event.target.valueAsNumber)
-                  }
-                />
-              </label>}
-              {savedModel && outputDimension > 1 && selected.some((key) => SCALAR_ANALYSES.has(key)) && (
-                <label>
-                  <span>Scalar analysis output</span>
-                  <select
-                    value={outputTarget}
-                    onChange={(event) =>
-                      setOutputTarget(Number(event.target.value))
-                    }
-                  >
-                    {savedModel.metadata.outputs.map((output) => (
-                      <option value={output.index} key={output.index}>
-                        {output.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
-          </div>
-          {hasStandardBudget && <p id="sample-budget-help">
-            Choose 64–20,000 samples for the standard methods. Each selected method shows its effective budget below.
-            {savedModel && savedModel.metadata.output_dimension > 1 && " Scalar analyses use the selected output; propagation, exploration, and correlation retain all outputs."}
-          </p>}
-          {selected.includes("sobol") && (
-            <div className="analysis-settings">
-              <div className="sobol-settings">
-                <label>
-                  <span>Sobol base sample size</span>
-                  <input type="number" min={MINIMUM_SOBOL_BASE_SIZE} max={sobolPlan.maximum}
-                    step="1" aria-describedby="sobol-design-budget"
-                    value={Number.isFinite(sobolPlan.baseSize) ? sobolPlan.baseSize : ""}
-                    onChange={(event) => setRequestedSobolSize(event.target.valueAsNumber)} />
-                </label>
-                {sobolInteractionsAvailable && (
-                  <label className="confirmation-check">
-                    <input type="checkbox" checked={sobolSecondOrder}
-                      onChange={(event) => setRequestedSobolInteractions(event.target.checked)} />
-                    <span>Estimate pairwise interactions</span>
-                  </label>
-                )}
-              </div>
-              <p id="sobol-design-budget" className="muted-copy">
-                {Number.isInteger(sobolPlan.baseSize) && sobolPlan.baseSize >= MINIMUM_SOBOL_BASE_SIZE &&
-                  <><strong>{sobolPlan.evaluations.toLocaleString()} model evaluations</strong> in the OpenTURNS design. </>}
-                Up to {sobolPlan.maximum.toLocaleString()} base samples for this design.
-                {" "}Use the reported intervals to assess sensitivity to sample size.
-                {sobolSecondOrder && dimension === 2 && " OpenTURNS reuses the same design for the two-input interaction."}
-              </p>
-            </div>
-          )}
-          {selected.includes("reliability") && (
-            <div className="analysis-settings">
-              {selected.includes("reliability") && (
-                <div className={`reliability-studio ${reliabilityMethod === "SUBSET_SAMPLING" ? "subset-studio" : ""}`}>
-                  <div className="reliability-step">
-                    <i>1</i>
-                    <div>
-                      <strong>Define failure event</strong>
-                      <small>
-                        Output{" "}
-                        {savedModel?.metadata.outputs[outputTarget]?.name ??
-                          outputTarget}
-                      </small>
-                    </div>
-                  </div>
-                  <label>
-                    <span>Failure event</span>
-                    <select
-                      value={reliabilityOperator}
-                      onChange={(event) =>
-                        setReliabilityOperator(
-                          event.target.value as ">" | ">=" | "<" | "<=",
-                        )
-                      }
-                    >
-                      <option value=">">Output &gt; threshold</option>
-                      <option value=">=">Output ≥ threshold</option>
-                      <option value="<">Output &lt; threshold</option>
-                      <option value="<=">Output ≤ threshold</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>Threshold</span>
-                    <input
-                      type="number"
-                      step="any"
-                      aria-describedby="failure-threshold-help"
-                      value={Number.isFinite(reliabilityThreshold) ? reliabilityThreshold : ""}
-                      onChange={(event) =>
-                        setReliabilityThreshold(event.target.valueAsNumber)
-                      }
-                    />
-                  </label>
-                  <p id="failure-threshold-help" className="provenance-note">
-                    Choose the engineering limit and direction in the selected output's units.
-                    The pilot shows the range seen in a small sample.
-                  </p>
-                  {savedModel?.assessment?.profile.pilot_outputs[
-                    outputTarget
-                  ] &&
-                    (() => {
-                      const pilot =
-                        savedModel.assessment.profile.pilot_outputs[
-                          outputTarget
-                        ]!;
-                      const intersects =
-                        reliabilityThreshold >= pilot.minimum &&
-                        reliabilityThreshold <= pilot.maximum;
-                      return (
-                        <div
-                          className={`reliability-preview ${intersects ? "intersects" : "outside"}`}
-                        >
-                          <div className="reliability-step">
-                            <i>2</i>
-                            <div>
-                              <strong>Bounded pilot preview</strong>
-                              <small>
-                                {pilot.minimum.toPrecision(4)} to{" "}
-                                {pilot.maximum.toPrecision(4)} observed · q05{" "}
-                                {pilot.quantile_05.toPrecision(4)} · q95{" "}
-                                {pilot.quantile_95.toPrecision(4)}
-                              </small>
-                            </div>
-                          </div>
-                          <p>
-                            {!Number.isFinite(reliabilityThreshold)
-                              ? "Enter a threshold to compare it with the pilot."
-                              : intersects
-                              ? "Threshold intersects the bounded validation sample."
-                              : "Threshold is outside the bounded validation sample; rare-event evidence may be weak or zero."}
-                          </p>
-                        </div>
-                      );
-                    })()}
-                  <div className="reliability-step">
-                    <i>3</i>
-                    <div>
-                      <strong>Select method and stopping controls</strong>
-                      <small>
-                        FORM/SORM are local approximations; simulation methods
-                        are sampling estimates.
-                      </small>
-                    </div>
-                  </div>
-                  <label>
-                    <span>Reliability method</span>
-                    <select
-                      value={reliabilityMethod}
-                      onChange={(event) =>
-                        setReliabilityMethod(
-                          event.target.value as ReliabilityMethod,
-                        )
-                      }
-                    >
-                      <option value="FORM">FORM · local approximation</option>
-                      <option value="SORM">
-                        SORM · local curvature approximation
-                      </option>
-                      <option value="MONTE_CARLO">
-                        Monte Carlo simulation
-                      </option>
-                      <option value="DIRECTIONAL_SAMPLING">
-                        Directional sampling
-                      </option>
-                      <option value="SUBSET_SAMPLING" disabled={Boolean(subsetReason)}>Subset sampling · bounded</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>Maximum evaluations</span>
-                    <input
-                      type="number"
-                      min="100"
-                      max={reliabilityMethod === "SUBSET_SAMPLING" ? 50000 : 2000000}
-                      step="1"
-                      aria-describedby="reliability-budget-help"
-                      value={Number.isFinite(reliabilityMaximumEvaluations) ? reliabilityMaximumEvaluations : ""}
-                      onChange={(event) =>
-                        setReliabilityMaximumEvaluations(
-                          event.target.valueAsNumber,
-                        )
-                      }
-                    />
-                  </label>
-                  <p id="reliability-budget-help" className="provenance-note">
-                    Default 20,000; whole numbers from 100 to {subsetSelected ? "50,000" : "2,000,000"}.
-                    {reliabilityMethod === "FORM" || reliabilityMethod === "SORM"
-                      ? " This bounds design-point optimizer calls. Coefficient-of-variation stopping does not apply to these local approximations."
-                      : reliabilityMethod === "DIRECTIONAL_SAMPLING"
-                        ? " This bounds sampled directions; root searches can use additional model evaluations."
-                        : subsetSelected
-                          ? " This bounds original-model evaluations across complete populations."
-                          : " This bounds Monte Carlo draws; simulation can stop earlier when its precision target is reached."}
-                  </p>
-                  {reliabilitySimulation && <label>
-                    <span>Target coefficient of variation</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="1"
-                      step="any"
-                      aria-describedby="reliability-precision-help"
-                      value={Number.isFinite(reliabilityTargetCov) ? reliabilityTargetCov : ""}
-                      onChange={(event) =>
-                        setReliabilityTargetCov(event.target.valueAsNumber)
-                      }
-                    />
-                  </label>}
-                  {reliabilitySimulation && <p id="reliability-precision-help" className="provenance-note">
-                    Relative standard deviation of the probability estimate: default 0.05 (5%), greater
-                    than 0 and at most 1. Smaller targets usually need more sampling and are not guaranteed within the budget.
-                  </p>}
-                  {subsetReason && <p role="status">{subsetReason}</p>}
-                  {reliabilityMethod === "SUBSET_SAMPLING" && <>
-                    <label>
-                      <span>Subset samples per level</span>
-                      <input type="number" min="100" max="5000" step="10" value={Number.isFinite(subsetSampleSize) ? subsetSampleSize : ""}
-                        onChange={(event) => setSubsetSampleSize(event.target.valueAsNumber)} />
-                    </label>
-                    <p className="provenance-note">
-                      At most ten populations, including the initial sample, within the total evaluation budget.
-                      OpenTURNS stops when the requested threshold is reached; coefficient of variation is a diagnostic, not a stopping target.
-                      Incomplete runs produce no event-probability result. Nominal intervals are approximate, not confidence guarantees.
-                    </p>
-                    {subsetConfigInvalid && <p role="alert">Use 100–5,000 samples per level in multiples of 10, no more than the total budget (maximum 50,000).</p>}
-                  </>}
-                </div>
-              )}
-            </div>
-          )}
-          {selected.some((key) => key === "hsic" || key === "target_hsic") && (
-            <section className="hsic-method-comparison" aria-label="HSIC method comparison">
-              <header>
-                <strong>Two complementary HSIC questions</strong>
-                <span>Select either method independently, or run both on the same model.</span>
-              </header>
-              <div>
-                <article className={selected.includes("hsic") ? "selected" : ""}>
-                  <span>Whole response</span>
-                  <strong>Global HSIC</strong>
-                  <p>Ranks dependence between each input and the output across its full sampled range. No threshold is used.</p>
-                </article>
-                <article className={selected.includes("target_hsic") ? "selected" : ""}>
-                  <span>Critical region</span>
-                  <strong>Target-domain HSIC</strong>
-                  <p>Ranks association with the output entering a defined region. It is not an event-probability estimate.</p>
-                </article>
-              </div>
-            </section>
-          )}
-          {selected.includes("target_hsic") && (
-            <div className="analysis-settings target-hsic-settings">
-              <section className="target-hsic-studio">
-                <header>
-                  <div className="target-step-number">1</div>
-                  <div>
-                    <strong>Define the target region</strong>
-                    <p>
-                      Choose which side of a threshold is scientifically important for output{" "}
-                      <code>{savedModel?.metadata.outputs[outputTarget]?.name ?? outputTarget}</code>.
-                    </p>
-                  </div>
-                </header>
-                <div className="target-domain-fields">
-                  <label>
-                    <span>Region direction</span>
-                    <select
-                      value={targetHsicOperator}
-                      onChange={(event) =>
-                        setTargetHsicOperator(event.target.value as "<=" | ">=")
-                      }
-                    >
-                      <option value=">=">Output at or above threshold</option>
-                      <option value="<=">Output at or below threshold</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>Output threshold</span>
-                    <input
-                      type="number"
-                      step="any"
-                      aria-describedby="target-threshold-help"
-                      value={Number.isFinite(targetHsicThreshold) ? targetHsicThreshold : ""}
-                      onChange={(event) =>
-                        setTargetHsicThreshold(event.target.valueAsNumber)
-                      }
-                    />
-                  </label>
-                </div>
-                <p id="target-threshold-help">
-                  Use the selected output's units. The initial threshold is its validation-pilot mean;
-                  replace it with the critical limit for your question. OpenTURNS applies a smooth
-                  exponential distance filter to this region; its bandwidth is derived from the analysis sample.
-                </p>
-                {savedModel?.assessment?.profile.pilot_outputs[outputTarget] &&
-                  (() => {
-                    const pilot =
-                      savedModel.assessment.profile.pilot_outputs[outputTarget]!;
-                    const intersects =
-                      targetHsicThreshold >= pilot.minimum &&
-                      targetHsicThreshold <= pilot.maximum;
-                    return (
-                      <div className={`target-pilot-card ${intersects ? "intersects" : "outside"}`}>
-                        <div className="target-step-number">2</div>
-                        <div>
-                          <strong>Check bounded pilot coverage</strong>
-                          <p>
-                            Observed {pilot.minimum.toPrecision(4)} to{" "}
-                            {pilot.maximum.toPrecision(4)} · 5–95%{" "}
-                            {pilot.quantile_05.toPrecision(4)} to{" "}
-                            {pilot.quantile_95.toPrecision(4)}
-                          </p>
-                          <small>
-                            {intersects
-                              ? "The threshold intersects the validation pilot. Execution still requires at least five analysis samples on each side."
-                              : "The threshold is outside the validation pilot. Adjust it before running or the target screen may reject insufficient coverage."}
-                          </small>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                <div className="target-permutation-card">
-                  <div className="target-step-number">3</div>
-                  <div>
-                    <strong>Set permutation evidence</strong>
-                    <p>More replicates strengthen the independence diagnostic but increase quadratic kernel work.</p>
-                  </div>
-                  <label>
-                    <span>Permutation replicates</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="1"
-                      aria-describedby="target-permutations-help"
-                      value={Number.isFinite(targetHsicPermutations) ? targetHsicPermutations : ""}
-                      onChange={(event) =>
-                        setTargetHsicPermutations(event.target.valueAsNumber)
-                      }
-                    />
-                  </label>
-                </div>
-                <p id="target-permutations-help">
-                  Default 100; choose 0–100 whole replicates. Zero omits the permutation p-value.
-                  This composer keeps the 250-sample, 100-permutation envelope safe through 20 inputs.
-                  OpenTURNS permutation work reports an indeterminate phase, not an invented percentage.
-                </p>
-              </section>
-            </div>
-          )}
-          {directAnalyses.length ? (
-            <div className="analysis-group-list">
-              {analysisGroups.map((group) => (
-                <section className="analysis-group" key={group.title}>
-                  <header>
-                    <h3>{group.title}</h3>
-                    <p>{group.description}</p>
-                  </header>
-                  <div className="analysis-options">
-                    {group.analyses.map((analysis: AnalysisCatalogEntry) => {
-                      const incompatibility = analysisIncompatibility(
-                        analysis,
-                        savedModel,
-                        Boolean(analysisSurrogateId),
-                      );
-                      const recommendation =
-                        savedModel?.assessment?.recommendations.find(
-                          (candidate) => candidate.capability === analysis.key,
-                        );
-                      const resourceGuidance =
-                        analysis.key === "hsic" &&
-                        recommendation?.safe_config?.maximum_sample_size
-                          ? `Resource-safe limit: at most ${Number(recommendation.safe_config.maximum_sample_size).toLocaleString()} samples at ${Number(recommendation.safe_config.permutations ?? 100).toLocaleString()} permutations.`
-                          : undefined;
-                      return (
-                        <label
-                          className={`analysis-option ${selected.includes(analysis.key) ? "selected" : ""} ${incompatibility ? "incompatible" : ""}`}
-                          key={analysis.key}
-                        >
-                          <input
-                            type="checkbox"
-                            aria-label={analysis.name}
-                            aria-describedby={`analysis-details-${analysis.key}`}
-                            disabled={
-                              analysisComposerLocked || Boolean(incompatibility)
-                            }
-                            checked={selected.includes(analysis.key)}
-                            onChange={() =>
-                              setSelected((current) =>
-                                current.includes(analysis.key)
-                                  ? current.filter(
-                                      (key) => key !== analysis.key,
-                                    )
-                                  : [...current, analysis.key],
-                              )
-                            }
-                          />
-                          <span className="option-icon">
-                            {analysis.category === "Sensitivity" ? (
-                              <Beaker />
-                            ) : analysis.category === "Exploration" ? (
-                              <FlaskConical />
-                            ) : (
-                              <Code2 />
-                            )}
-                          </span>
-                          <span id={`analysis-details-${analysis.key}`}>
-                            <strong>{analysis.name}</strong>
-                            <small>{analysis.description}</small>
-                            <small>{analysis.assumptions.join(" ")}</small>
-                            <em>
-                              {incompatibility ??
-                                resourceGuidance ??
-                                `${analysis.resource_class} compute · method v${analysis.version}`}
-                            </em>
-                            {savedModel && selected.includes(analysis.key) && (
-                              <small>{analysisBudgetGuidance(analysis.key, sampleSize, savedModel)}</small>
-                            )}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
-            </div>
-          ) : catalogQuery.isPending ? (
-            <p role="status">Loading analysis methods…</p>
-          ) : (
-            <EmptyState
-              title="Catalog unavailable"
-              body="The analysis catalog could not be loaded. Retry to choose methods for this model."
-            />
-          )}
-          {selected.includes("quantile_confidence") && (
-            <QuantileSettings config={quantile} onChange={setQuantile} maximum={quantileSampleLimit(dimension, outputDimension)} />
-          )}
-          {selected.includes("space_filling_design") && (
-            <InputDesignSettings config={inputDesign} onChange={setInputDesign} maximum={inputDesignPointLimit(dimension)} />
-          )}
-          <div className="composer-footer">
-            <p>
-              {selected.length} analysis task{selected.length === 1 ? "" : "s"}{" "}
-              · seed 42 · deterministic provenance
-            </p>
-            <button
-              className="button primary run-button"
-              disabled={
-                !savedModel || directAnalyses.length === 0 || selected.length === 0 || createRun.isPending ||
-                configurationErrors.length > 0 ||
-                (subsetSelected && (Boolean(subsetReason) || subsetConfigInvalid))
-              }
-              onClick={() => createRun.mutate()}
-            >
-              <Play /> {createRun.isPending ? "Queuing…" : "Run analyses"}
-            </button>
-          </div>
-          {!analysisComposerLocked && configurationErrors.length > 0 && (
-            <div className="error-banner" role="alert">
-              {configurationErrors.map((message) => <p key={message}>{message}</p>)}
-            </div>
-          )}
-        </fieldset>
-        )}
-      </section>
-      {!catalogQuery.isPending && directAnalyses.length === 0 && (
-        <button className="button secondary" onClick={() => void catalogQuery.refetch()}>
-          Retry analysis catalog
-        </button>
-      )}
+      <AnalysisComposer
+        model={savedModel}
+        validating={modelAssessmentPending}
+        surrogateId={analysisSurrogateId}
+        initialMethod={quantileHandoff ? "quantile_confidence" : reliabilityHandoff ? "reliability" : "monte_carlo"}
+        initialOutput={savedModel?.id === sourceModelId ? requestedQuantileOutput : 0}
+        initialQuantile={quantileHandoff ? quantileFromLink(searchParams) : undefined}
+      />
     </div>
   );
 }

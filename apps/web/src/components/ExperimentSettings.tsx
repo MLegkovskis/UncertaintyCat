@@ -5,9 +5,10 @@ import {
   type QuantileConfidenceConfig,
 } from "@uncertaintycat/contracts";
 
-const numberField = (value: number | null | undefined) => value != null && Number.isFinite(value) ? value : "";
-const percentField = (fraction: number) => numberField(Number((100 * fraction).toFixed(6)));
+import { NumberSetting, SelectSetting } from "./ComposerFields";
+
 const sobolSizes = [16, 32, 64, 128, 256];
+const percent = (fraction: number) => Number((100 * fraction).toFixed(6));
 
 export function QuantileSettings({ config, onChange, maximum }: {
   config: QuantileConfidenceConfig;
@@ -15,47 +16,35 @@ export function QuantileSettings({ config, onChange, maximum }: {
   maximum: number;
 }) {
   return (
-    <section className="analysis-settings experiment-settings" aria-labelledby="quantile-settings-heading">
-      <h4 id="quantile-settings-heading">Output quantile confidence settings</h4>
-      <label>
-        <span>Population percentile</span>
-        <input type="number" min="0.01" max="99.99" step="0.01" value={percentField(config.probability)}
-          onChange={(event) => onChange({ ...config, probability: event.target.valueAsNumber / 100 })} />
-      </label>
-      <label>
-        <span>Confidence (%)</span>
-        <input type="number" min="50" max="99.99" step="0.01" value={percentField(config.confidence)}
-          onChange={(event) => onChange({ ...config, confidence: event.target.valueAsNumber / 100 })} />
-      </label>
-      <label>
-        <span>Confidence bound</span>
-        <select value={config.bound}
-          onChange={(event) => onChange({ ...config, bound: event.target.value as typeof config.bound })}>
-          <option value="upper">Upper bound</option>
-          <option value="lower">Lower bound</option>
-          <option value="two_sided">Two-sided interval</option>
-        </select>
-      </label>
-      <label>
-        <span>Quantile action</span>
-        <select value={config.plan_only ? "plan" : "estimate"}
-          onChange={(event) => onChange({ ...config, plan_only: event.target.value === "plan", sample_size: null })}>
-          <option value="estimate">Estimate confidence bounds</option>
-          <option value="plan">Plan sample size</option>
-        </select>
-      </label>
-      {!config.plan_only && <label>
-        <span>Independent samples</span>
-        <input type="number" min="1" max={maximum} step="1" placeholder="Automatic minimum"
-          value={numberField(config.sample_size)} aria-describedby="quantile-sample-help"
-          onChange={(event) => onChange({ ...config, sample_size: event.target.value === "" ? null : event.target.valueAsNumber })} />
-      </label>}
-      <p className="muted-copy" id="quantile-sample-help">
-        {config.plan_only
-          ? "OpenTURNS calculates the minimum without evaluating any analysis samples."
-          : `Leave samples blank to use the OpenTURNS minimum. This model can run up to ${maximum.toLocaleString()} independent samples.`}
-      </p>
-    </section>
+    <div className="method-fields">
+      <NumberSetting label="Population percentile (%)" min={0.01} max={99.99} step={0.01}
+        value={percent(config.probability)}
+        onChange={(value) => onChange({ ...config, probability: value / 100 })}
+        help="99 targets the response value that 99% of the population falls at or below." />
+      <NumberSetting label="Confidence level (%)" min={50} max={99.99} step={0.01}
+        value={percent(config.confidence)}
+        onChange={(value) => onChange({ ...config, confidence: value / 100 })}
+        help="95 is the default coverage target for the calculated bound." />
+      <SelectSetting label="Confidence bound" value={config.bound}
+        onChange={(event) => onChange({ ...config, bound: event.target.value as typeof config.bound })}
+        help="Choose an upper bound for a conservative high estimate of the percentile.">
+        <option value="upper">Upper bound</option>
+        <option value="lower">Lower bound</option>
+        <option value="two_sided">Two-sided interval</option>
+      </SelectSetting>
+      <SelectSetting label="Quantile action" value={config.plan_only ? "plan" : "estimate"}
+        onChange={(event) => onChange({ ...config, plan_only: event.target.value === "plan", sample_size: null })}
+        help="Plan sample size to get the OpenTURNS minimum with zero model evaluations.">
+        <option value="estimate">Estimate confidence bounds</option>
+        <option value="plan">Plan sample size</option>
+      </SelectSetting>
+      {!config.plan_only && (
+        <NumberSetting label="Independent samples" min={1} max={maximum} step={1} placeholder="Automatic minimum"
+          value={config.sample_size}
+          onChange={(value) => onChange({ ...config, sample_size: Number.isNaN(value) ? null : value })}
+          help={`Leave blank to use the OpenTURNS minimum. This model allows up to ${maximum.toLocaleString()} samples.`} />
+      )}
+    </div>
   );
 }
 
@@ -65,33 +54,27 @@ export function InputDesignSettings({ config, onChange, maximum }: {
   maximum: number;
 }) {
   return (
-    <section className="analysis-settings experiment-settings" aria-labelledby="input-design-settings-heading">
-      <h4 id="input-design-settings-heading">Space-filling input design settings</h4>
-      <label>
-        <span>Input design method</span>
-        <select value={config.method} onChange={(event) => {
-          const method = event.target.value as typeof config.method;
-          const size = method === "sobol" && !sobolSizes.includes(config.sample_size)
-            ? INPUT_DESIGN_DEFAULTS.sample_size : config.sample_size;
-          onChange({ method, sample_size: size });
-        }}>
-          <option value="lhs">Randomized Latin hypercube</option>
-          <option value="sobol">Randomly shifted Sobol</option>
-        </select>
-      </label>
-      <label>
-        <span>Design points</span>
-        {config.method === "sobol" ? (
-          <select value={config.sample_size} onChange={(event) => onChange({ ...config, sample_size: Number(event.target.value) })}>
-            {sobolSizes.filter((size) => size <= maximum).map((size) => <option value={size} key={size}>{size}</option>)}
-          </select>
-        ) : (
-          <input type="number" min={MINIMUM_INPUT_DESIGN_POINTS} max={maximum} step="1"
-            value={numberField(config.sample_size)}
-            onChange={(event) => onChange({ ...config, sample_size: event.target.valueAsNumber })} />
-        )}
-      </label>
-      <p className="muted-copy">The report retains every point in physical input units for CSV export. This design evaluates zero operating points.</p>
-    </section>
+    <div className="method-fields">
+      <SelectSetting label="Input design method" value={config.method} onChange={(event) => {
+        const method = event.target.value as typeof config.method;
+        const size = method === "sobol" && !sobolSizes.includes(config.sample_size)
+          ? INPUT_DESIGN_DEFAULTS.sample_size : config.sample_size;
+        onChange({ method, sample_size: size });
+      }} help="Latin hypercube stratifies each input. Shifted Sobol uses a low-discrepancy sequence.">
+        <option value="lhs">Randomized Latin hypercube</option>
+        <option value="sobol">Randomly shifted Sobol</option>
+      </SelectSetting>
+      {config.method === "sobol" ? (
+        <SelectSetting label="Design points" value={config.sample_size}
+          onChange={(event) => onChange({ ...config, sample_size: Number(event.target.value) })}
+          help="Choose a power of two within the model's design limit.">
+          {sobolSizes.filter((size) => size <= maximum).map((size) => <option value={size} key={size}>{size}</option>)}
+        </SelectSetting>
+      ) : (
+        <NumberSetting label="Design points" min={MINIMUM_INPUT_DESIGN_POINTS} max={maximum} step={1}
+          value={config.sample_size} onChange={(value) => onChange({ ...config, sample_size: value })}
+          help={`Choose up to ${maximum.toLocaleString()} points. All coordinates are saved for CSV export.`} />
+      )}
+    </div>
   );
 }
