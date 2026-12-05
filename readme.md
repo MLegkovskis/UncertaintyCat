@@ -35,6 +35,8 @@ Surrogate Studio accepts either a saved model with a declared input distribution
 
 After calibration, open the run report and supply a separate CSV under **Use this fitted model**. The columns must match the fit, though column order may differ. The app verifies the fitted executable against the retained fit, scores the held-out rows, and saves a new model version with fixed estimates and the parent marginal distribution of the operating inputs. Use that version for propagation or reliability. The report retains the holdout diagnostics and offers a JSON download.
 
+Each project lists original, reduced, calibrated and surrogate models with their lineage and validation evidence. On a saved Morris reduction, choose **Compare with parent** to evaluate both versions on one set of operating points. Use a seeded draw from the parent input law or supply a CSV. Add a tolerance or event threshold to inspect where the predictions would lead to different decisions.
+
 The catalog calls generic random-sampling output analysis **Uncertainty Propagation**, not “Monte Carlo analysis.” Monte Carlo is its sampling design. OpenTURNS expectation convergence remains a separate method with a distinct stopping criterion and convergence evidence.
 
 ## Architecture

@@ -151,6 +151,9 @@ describe("authenticated application boundary", () => {
     "/api/v1/reports/report-id",
     "/api/v1/shared-reports/share-token",
     "/api/v1/model-versions/model-id/calibration-validation",
+    "/api/v1/projects/project-id/model-evidence",
+    "/api/v1/model-versions/model-id/comparisons",
+    "/api/v1/reduction-comparisons/comparison-id",
   ])("rejects unauthenticated access to %s", async (path) => {
     const response = await app.request(path, undefined, unauthenticatedEnv);
     expect(response.status).toBe(401);
@@ -159,9 +162,12 @@ describe("authenticated application boundary", () => {
     });
   });
 
-  it("requires authentication before accepting a calibration handoff", async () => {
+  it.each([
+    "/api/v1/runs/run-id/calibration/task-id/fitted-model",
+    "/api/v1/model-versions/model-id/comparisons",
+  ])("requires authentication before accepting work at %s", async (path) => {
     const response = await app.request(
-      "/api/v1/runs/run-id/calibration/task-id/fitted-model",
+      path,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
       unauthenticatedEnv,
     );

@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   Check,
@@ -18,7 +18,7 @@ import { CalibrationHandoff } from "../components/CalibrationHandoff";
 import { PythonSource } from "../components/PythonSource";
 import { ResultView } from "../components/ResultView";
 import { StatusBadge } from "../components/Status";
-import type { AnalysisResult, ModelMetadata } from "@uncertaintycat/contracts";
+import type { AnalysisResult, ModelMetadata, ModelVersion } from "@uncertaintycat/contracts";
 
 const ChatPanel = lazy(() => import("../components/ChatPanel").then(
   ({ ChatPanel }) => ({ default: ChatPanel }),
@@ -129,6 +129,7 @@ function MorrisReduction({
   runId: string;
   projectId: string;
 }) {
+  const cache = useQueryClient();
   const table = result.payload.tables.effects;
   const rows = table?.rows ?? [];
   const [retained, setRetained] = useState<Record<number, boolean>>(() =>
@@ -155,7 +156,13 @@ function MorrisReduction({
         fixedVariables,
         confirmed: true,
       }),
-    onSuccess: ({ modelVersion }) => setCreatedModelId(modelVersion.id),
+    onSuccess: ({ modelVersion }) => {
+      setCreatedModelId(modelVersion.id);
+      cache.setQueryData<{ modelVersions: ModelVersion[] }>(["models", projectId], (current) => current && ({
+        modelVersions: [modelVersion, ...current.modelVersions.filter(({ id }) => id !== modelVersion.id)],
+      }));
+      void cache.invalidateQueries({ queryKey: ["models", projectId] });
+    },
     onError: (caught) =>
       setError(caught instanceof Error ? caught.message : "Could not create the derived model."),
   });
@@ -214,6 +221,7 @@ function MorrisReduction({
             <Link className="model-handoff-option" to={`/studies?new=1&sourceModel=${encodeURIComponent(createdModelId)}&suggestedName=${encodeURIComponent(`${displayName} analysis`)}`}><span>Separate investigation</span><strong>Start a new project with the reduced model</strong><small>Copy the complete validated Python model and its provenance into a new project.</small><ArrowRight /></Link>
           </div>
           <div className="reduced-model-actions">
+            <Link className="button primary" to={`/studies/${projectId}?compare=${createdModelId}`}>Compare with parent <ArrowRight /></Link>
             <button className="button secondary" type="button" disabled={!createdDefinition.data?.definition.source} onClick={async () => {
               try { await navigator.clipboard.writeText(createdDefinition.data?.definition.source ?? ""); setCopyStatus("Python model copied."); }
               catch { setCopyStatus("Clipboard access failed. Select and copy the Python source below."); }

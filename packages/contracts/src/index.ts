@@ -1,6 +1,9 @@
 import { z } from "zod";
 
 import type { CalibrationValidation, CreateCalibratedModel } from "./calibration";
+import type { ComparisonSettings, ComparisonSummary, ModelComparison, ProjectModelEvidence } from "./model-comparison";
+
+export * from "./model-comparison";
 
 export {
   calibrationValidationSchema,
@@ -804,6 +807,17 @@ export class ApiClient {
     this.request<{ modelVersions: ModelVersion[] }>(
       `/projects/${projectId}/models`,
     );
+  getProjectModelEvidence = (projectId: string) =>
+    this.request<{ evidence: ProjectModelEvidence }>(`/projects/${projectId}/model-evidence`);
+  compareReduction = (reducedModelId: string, input: ComparisonSettings) =>
+    this.request<{ comparison: ModelComparison }>(
+      `/model-versions/${reducedModelId}/comparisons`,
+      { method: "POST", body: JSON.stringify(input) },
+    );
+  listReductionComparisons = (reducedModelId: string) =>
+    this.request<{ comparisons: ComparisonSummary[] }>(`/model-versions/${reducedModelId}/comparisons`);
+  getReductionComparison = (id: string) =>
+    this.request<{ comparison: ModelComparison }>(`/reduction-comparisons/${id}`);
   createRun = (input: CreateRun) =>
     this.request<{ run: Run }>("/runs", {
       method: "POST",

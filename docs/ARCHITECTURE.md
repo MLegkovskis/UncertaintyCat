@@ -121,6 +121,19 @@ contains parameter values and provenance identifiers. Observation rows remain in
 The owner can export that record at `GET /api/v1/model-versions/:modelVersionId/calibration-validation`.
 Downstream reports link back to the calibration evidence for the exact fitted version.
 
+The project overview brings saved models and surrogates together under **Model versions and evidence**.
+The owner-scoped `GET /api/v1/projects/:id/model-evidence` reads D1 summaries for held-out calibration,
+reduction comparisons, and model- or data-based surrogate validation. Detailed records load when
+opened. Links to surrogate validation select the exact retained fit in Surrogate Studio.
+
+A paired comparison starts from a saved Morris reduction and its exact in-project parent.
+`POST /api/v1/model-versions/:id/comparisons` verifies the screening record and saved reduction
+against the parent source and recorded parameterisation. The Worker sends both hashed sources to the
+private compute adapter for paired evaluation. D1 retains a versioned record with both model IDs,
+engine versions, the operating points and their fingerprint, paired responses, and optional decision
+checks. Identical settings on the same reduction and engine reuse the retained result. Comparison
+history stays with the reduction and the detailed JSON remains owner-scoped.
+
 Studio model selection is reflected in the URL, so direct links, reload and browser history retain the
 requested object. A cached model list cannot substitute a different model while a newly saved model is
 being fetched. Surrogate evidence is scoped to its source model; model-based candidates, promoted

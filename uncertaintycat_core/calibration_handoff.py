@@ -15,6 +15,7 @@ from uncertaintycat_core.contracts import AnalysisRequest, AnalysisResultEnvelop
 from uncertaintycat_core.errors import IncompatibleAnalysisError
 from uncertaintycat_core.model import compile_model
 from uncertaintycat_core.plugins.calibration_nlls import MAX_OBSERVATION_ROWS, plugin
+from uncertaintycat_core.predictions import PredictionMetrics, prediction_metrics
 
 
 class HeldOutObservations(StrictModel):
@@ -32,13 +33,6 @@ class CalibratedModelRequest(StrictModel):
     analysis: AnalysisRequest
     result: AnalysisResultEnvelope
     held_out: HeldOutObservations
-
-
-class PredictionMetrics(StrictModel):
-    rmse: FiniteFloat
-    mae: FiniteFloat
-    mean_residual: FiniteFloat
-    max_absolute_residual: FiniteFloat
 
 
 class PredictionRow(StrictModel):
@@ -84,20 +78,8 @@ def _predict(function: ot.Function, inputs: list[list[float]]) -> list[float]:
 
 
 def _metrics(observed: list[float], predicted: list[float]) -> PredictionMetrics:
-    values = [actual - estimate for actual, estimate in zip(observed, predicted, strict=True)]
-    # Scaling avoids overflow when squaring otherwise representable residuals.
-    scale = max(map(abs, values))
-    if not math.isfinite(scale):
-        raise IncompatibleAnalysisError("A validation residual exceeds the finite numerical range.")
-    if scale == 0.0:
-        return PredictionMetrics(rmse=0.0, mae=0.0, mean_residual=0.0, max_absolute_residual=0.0)
-    normalized = [value / scale for value in values]
-    count = len(normalized)
-    return PredictionMetrics(
-        rmse=scale * math.sqrt(math.fsum(value * value for value in normalized) / count),
-        mae=scale * (math.fsum(map(abs, normalized)) / count),
-        mean_residual=scale * (math.fsum(normalized) / count),
-        max_absolute_residual=scale,
+    return prediction_metrics(
+        [actual - estimate for actual, estimate in zip(observed, predicted, strict=True)]
     )
 
 

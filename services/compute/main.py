@@ -23,6 +23,7 @@ from uncertaintycat_core.data_lab import (
 )
 from uncertaintycat_core.data_surrogate import DataSurrogateRequest, fit_data_surrogate
 from uncertaintycat_core.errors import UncertaintyCatError
+from uncertaintycat_core.reduction_comparison import ComparisonRequest, compare_reduction
 from uncertaintycat_core.surrogate import (
     PromotedSurrogateExecutionRequest,
     SurrogateSerializationRequest,
@@ -128,6 +129,11 @@ def execute(request: ExecuteRequest) -> dict[str, Any]:
 @app.post("/v1/calibration/derive", dependencies=[Depends(require_internal_token)])
 def derive_calibration(request: CalibratedModelRequest) -> dict[str, Any]:
     return prepare_calibrated_model(request)
+
+
+@app.post("/v1/reduction/compare", dependencies=[Depends(require_internal_token)])
+def compare_reduced_model(request: ComparisonRequest) -> dict[str, Any]:
+    return {"result": compare_reduction(request).model_dump(mode="json")}
 
 
 @app.post("/v1/data/inspect", dependencies=[Depends(require_internal_token)])

@@ -200,6 +200,25 @@ analytic threshold crossing. A separate benchmark checks output selection, unsor
 and preservation of a dependent two-input marginal. The HTTP and Sandbox CLI adapters return the same
 executable and validation evidence.
 
+## Full-versus-reduced comparison
+
+Morris screening proposes which inputs to fix. The paired comparison evaluates the effect of that
+decision on a chosen scalar response. OpenTURNS draws one design from the exact parent distribution
+at a recorded seed, or replays a supplied CSV with all parent input columns. For each row the full
+model receives all coordinates, and the reduced model receives the projection onto its retained
+coordinates. The removed coordinates remain at their saved fixed values in the reduced executable.
+
+The evidence records up to 256 pairs and 512 response evaluations, excluding model preflight. It
+keeps exact inputs and predictions, full-minus-reduced errors, RMSE, and maximum absolute error.
+An optional tolerance counts errors strictly outside the specified absolute difference. An optional
+event reports counts for each model and the number of rows where their classifications differ.
+These counts describe the paired design. Tail-probability claims require a dedicated reliability
+study with an appropriate precision target.
+
+Benchmarks check CSV column reordering, analytic responses and errors, strict versus inclusive event
+thresholds, seed repeatability, the default and maximum budgets at 128 inputs, and rejection of the
+257th point. HTTP and Sandbox CLI return the same finite evidence.
+
 ## Known validation gaps before a scientific 1.0 release
 
 - broader published benchmark corpus for each plugin and multiple dimensions/distribution families;

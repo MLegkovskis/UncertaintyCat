@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { ArrowRight, Braces, FlaskConical, Plus } from "lucide-react";
+import { ArrowRight, FlaskConical, Plus } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 
 import { api } from "../api";
 import { analysisDisplayName } from "../analysisNames";
 import { ProjectNav } from "../components/ProjectNav";
+import { ProjectModels } from "../components/ProjectModels";
 import { EmptyState, StatusBadge } from "../components/Status";
 
 export function StudyDetail() {
@@ -65,20 +66,9 @@ export function StudyDetail() {
         <span>Saved models <strong>{modelsQuery.isSuccess ? models.length : "…"}</strong></span>
         <span>Runs loaded <strong>{runsQuery.data ? runs.length : "…"}</strong>{runsQuery.hasNextPage ? " · older runs available below" : ""}</span>
       </div>
-      <section className="activity-section compact-activity">
-        <div className="section-copy"><span className="section-kicker">Saved models</span><h2>Models ready to reuse</h2><p>Open a saved model to edit it or begin another analysis.</p></div>
-        {modelsQuery.isPending ? <p role="status">Loading saved models…</p> : modelsQuery.isError ? <div className="error-banner" role="alert"><p>Saved models could not be loaded. {modelsQuery.error.message}</p><button className="button secondary" disabled={modelsQuery.isFetching} onClick={() => void modelsQuery.refetch()}>Retry models</button></div> : models.length ? (
-          <div className="saved-model-list">
-            {models.map((model) => (
-              <Link className="saved-model-row" to={`/studies/${projectId}/workspace?sourceModel=${model.id}`} key={model.id}>
-                <Braces />
-                <div><strong>{model.displayName}</strong><small>{model.metadata.input_dimension} inputs · saved {new Date(model.createdAt).toLocaleString()}</small></div>
-                <span>Open model</span><ArrowRight />
-              </Link>
-            ))}
-          </div>
-        ) : <EmptyState title="No saved models" body="Define and validate the first model in this project." />}
-      </section>
+      {modelsQuery.isPending ? <p role="status">Loading saved models…</p> : modelsQuery.isError
+        ? <div className="error-banner" role="alert"><p>Saved models could not be loaded. {modelsQuery.error.message}</p><button className="button secondary" disabled={modelsQuery.isFetching} onClick={() => void modelsQuery.refetch()}>Retry models</button></div>
+        : <ProjectModels projectId={projectId} models={models} />}
       <section className="activity-section compact-activity">
         <div className="section-copy"><span className="section-kicker">Previous runs</span><h2>Numerical results</h2><p>Open any previous execution to inspect its retained report.</p></div>
         <button className="button secondary small" type="button" disabled={runsQuery.isFetching} onClick={() => void runsQuery.refetch()}>{runsQuery.isFetching && !runsQuery.isFetchingNextPage ? "Refreshing history…" : "Refresh history"}</button>

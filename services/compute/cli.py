@@ -20,6 +20,7 @@ from uncertaintycat_core.data_lab import (
 )
 from uncertaintycat_core.data_surrogate import DataSurrogateRequest, fit_data_surrogate
 from uncertaintycat_core.errors import UncertaintyCatError
+from uncertaintycat_core.reduction_comparison import ComparisonRequest, compare_reduction
 from uncertaintycat_core.surrogate import (
     PromotedSurrogateExecutionRequest,
     SurrogateSerializationRequest,
@@ -96,6 +97,12 @@ def main() -> int:
         if operation == "derive-calibration":
             calibration_request = CalibratedModelRequest.model_validate(_payload(path))
             _response(200, prepare_calibrated_model(calibration_request))
+            return 0
+        if operation == "compare-reduction":
+            comparison_request = ComparisonRequest.model_validate(_payload(path))
+            _response(
+                200, {"result": compare_reduction(comparison_request).model_dump(mode="json")}
+            )
             return 0
         if operation == "fit-data":
             request = DistributionFitRequest.model_validate(_payload(path))

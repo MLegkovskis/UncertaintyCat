@@ -20,7 +20,7 @@ import { ResultView } from "./ResultView";
 export type GprKernel = "MATERN_1_5" | "MATERN_2_5" | "SQUARED_EXPONENTIAL";
 export type GprTrend = "CONSTANT" | "LINEAR";
 
-export function SurrogateWorkbench({ model, projectId }: { model: ModelVersion; projectId: string }) {
+export function SurrogateWorkbench({ model, projectId, requestedSurrogateId }: { model: ModelVersion; projectId: string; requestedSurrogateId?: string }) {
   const client = useQueryClient();
   const [method, setMethod] = useState<"pce" | "gpr">("gpr");
   const [gprTrainingSize, setGprTrainingSize] = useState(256);
@@ -32,12 +32,14 @@ export function SurrogateWorkbench({ model, projectId }: { model: ModelVersion; 
   const [pceDegree, setPceDegree] = useState(() => starterPceDegree(dimension));
   const [gprKernel, setGprKernel] = useState<GprKernel>("MATERN_2_5");
   const [gprTrend, setGprTrend] = useState<GprTrend>("CONSTANT");
-  const [current, setCurrent] = useState<SurrogateModel>();
+  const [selection, setCurrent] = useState<SurrogateModel | null>();
   const [acknowledge, setAcknowledge] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string>();
   const query = useQuery({ queryKey: ["surrogates", projectId], queryFn: () => api.listSurrogates(projectId) });
   const previous = (query.data?.surrogates ?? []).filter((item) => item.sourceModelVersionId === model.id);
+  const requested = previous.find((item) => item.id === requestedSurrogateId);
+  const current = selection === undefined ? requested : selection ?? undefined;
   const recommendation = model.assessment?.recommendations.find((item) => item.capability === method);
   const incompatibility = recommendation?.status === "incompatible"
     ? recommendation.compatibility_warnings.join(" ") || "This method is incompatible with the selected model."
@@ -61,7 +63,7 @@ export function SurrogateWorkbench({ model, projectId }: { model: ModelVersion; 
           ? `A linear GPR trend requires more than ${dimension + 1} training points for this model.`
           : undefined;
   const selectCandidate = (candidate?: SurrogateModel) => {
-    setCurrent(candidate);
+    setCurrent(candidate ?? null);
     setAcknowledge(candidate?.acknowledgement?.acknowledgeOverride ?? false);
     setReason(candidate?.acknowledgement?.reason ?? "");
     setError(undefined);
@@ -78,7 +80,10 @@ export function SurrogateWorkbench({ model, projectId }: { model: ModelVersion; 
     },
     onSuccess: async ({ surrogate }) => {
       setCurrent(surrogate); setAcknowledge(false); setReason(""); setError(undefined);
-      await client.invalidateQueries({ queryKey: ["surrogates", projectId] });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["surrogates", projectId] }),
+        client.invalidateQueries({ queryKey: ["model-evidence", projectId] }),
+      ]);
     },
     onError: (caught) => setError(caught instanceof Error ? caught.message : "Surrogate build failed."),
   });
@@ -86,7 +91,10 @@ export function SurrogateWorkbench({ model, projectId }: { model: ModelVersion; 
     mutationFn: () => api.promoteSurrogate(current?.id ?? "", { acknowledgeOverride: acknowledge, reason }),
     onSuccess: async ({ surrogate }) => {
       setCurrent(surrogate); setError(undefined);
-      await client.invalidateQueries({ queryKey: ["surrogates", projectId] });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["surrogates", projectId] }),
+        client.invalidateQueries({ queryKey: ["model-evidence", projectId] }),
+      ]);
     },
     onError: (caught) => setError(caught instanceof Error ? caught.message : "Promotion failed."),
   });
@@ -133,6 +141,7 @@ export function SurrogateWorkbench({ model, projectId }: { model: ModelVersion; 
       )}
       {previous.length > 0 && <label><span>Retained surrogate evidence</span><select aria-label="Retained surrogate evidence" disabled={build.isPending || promote.isPending} value={current?.id ?? ""} onChange={(event) => selectCandidate(previous.find((item) => item.id === event.target.value))}><option value="">Choose a candidate or promoted surrogate…</option>{previous.map((item) => <option key={item.id} value={item.id}>{item.method.toUpperCase()} · {item.status === "promoted" ? "promoted surrogate" : "candidate"} · {new Date(item.createdAt).toLocaleString()}</option>)}</select></label>}
       {query.isError && <p className="inline-error" role="alert">Retained surrogate evidence could not be loaded. <button className="button secondary" onClick={() => void query.refetch()}>Retry surrogate history</button></p>}
+      {requestedSurrogateId && query.isSuccess && !requested && <p className="inline-error" role="alert">The requested surrogate is unavailable for this source model.</p>}
       {error && <div className="inline-error" role="alert">{error}</div>}
     </section>
   );

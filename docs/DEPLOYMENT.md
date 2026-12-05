@@ -6,7 +6,7 @@ This is the production runbook for [uncertaintycat.com](https://uncertaintycat.c
 
 - `uncertaintycat.com`: canonical Worker origin for static assets, API, auth cookies, and OAuth callbacks.
 - `www.uncertaintycat.com`: permanent redirect to the apex.
-- D1: Better Auth, studies, model versions, assessments, calibration holdouts, datasets, surrogates, runs, tasks, reports, conversations, usage, and hashed share links.
+- D1: Better Auth, studies, model versions, assessments, calibration holdouts, paired comparisons, datasets, surrogates, runs, tasks, reports, conversations, usage, and hashed share links.
 - R2: immutable Python source, original private datasets, and promoted OpenTURNS XML artifacts.
 - Queue and dead-letter queue: analysis-task delivery and retry exhaustion.
 - Per-run Cloudflare Sandbox container: Python/OpenTURNS compute with egress disabled.

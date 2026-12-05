@@ -56,12 +56,14 @@ function DataSurrogateEvidence({ surrogate }: { surrogate: DataSurrogateModel })
   );
 }
 
-function DataSurrogateWorkbench({ projectId }: { projectId: string }) {
+function DataSurrogateWorkbench({ projectId, requestedDatasetId, requestedSurrogateId }: {
+  projectId: string; requestedDatasetId?: string; requestedSurrogateId?: string;
+}) {
   const client = useQueryClient();
   const datasetsQuery = useQuery({ queryKey: ["datasets", projectId], queryFn: () => api.listDatasets(projectId) });
   const previousQuery = useQuery({ queryKey: ["data-surrogates", projectId], queryFn: () => api.listDataSurrogates(projectId) });
   const datasets = datasetsQuery.data?.datasets ?? [];
-  const [datasetId, setDatasetId] = useState("");
+  const [datasetId, setDatasetId] = useState(requestedDatasetId ?? "");
   const dataset = datasets.find((item) => item.id === datasetId) ?? datasets[0];
   const currentDatasetId = useRef(dataset?.id);
   currentDatasetId.current = dataset?.id;
@@ -71,7 +73,7 @@ function DataSurrogateWorkbench({ projectId }: { projectId: string }) {
   const [kernel, setKernel] = useState<"MATERN_1_5" | "MATERN_2_5" | "SQUARED_EXPONENTIAL">("MATERN_2_5");
   const [trend, setTrend] = useState<"CONSTANT" | "LINEAR">("CONSTANT");
   const [pasted, setPasted] = useState(EXAMPLE_SURROGATE_CSV);
-  const [current, setCurrent] = useState<DataSurrogateModel>();
+  const [selection, setCurrent] = useState<DataSurrogateModel | null>();
   const [error, setError] = useState<string>();
 
   useEffect(() => {
@@ -80,11 +82,13 @@ function DataSurrogateWorkbench({ projectId }: { projectId: string }) {
     setDatasetId(dataset.id);
     setOutputColumn(output);
     setInputColumns(numericColumns.filter((column) => column !== output));
-    setCurrent(undefined);
+    setCurrent(dataset.id === requestedDatasetId ? undefined : null);
   }, [dataset?.id, numericColumns.join("|")]);
 
   const selectedDataValid = Boolean(dataset && numericColumns.length >= 2 && numericColumns.includes(outputColumn) && inputColumns.length && inputColumns.every((column) => numericColumns.includes(column) && column !== outputColumn));
   const previous = (previousQuery.data?.surrogates ?? []).filter((item) => item.datasetId === dataset?.id);
+  const requested = previous.find((item) => item.id === requestedSurrogateId);
+  const current = selection === undefined ? requested : selection ?? undefined;
 
   const upload = useMutation({
     mutationFn: async () => api.uploadDataset({
@@ -115,7 +119,10 @@ function DataSurrogateWorkbench({ projectId }: { projectId: string }) {
     onSuccess: async ({ surrogate }) => {
       if (surrogate.datasetId === currentDatasetId.current) setCurrent(surrogate);
       setError(undefined);
-      await client.invalidateQueries({ queryKey: ["data-surrogates", projectId] });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["data-surrogates", projectId] }),
+        client.invalidateQueries({ queryKey: ["model-evidence", projectId] }),
+      ]);
     },
     onError: (caught) => setError(caught instanceof Error ? caught.message : "Data-driven surrogate fitting failed."),
   });
@@ -148,7 +155,9 @@ function DataSurrogateWorkbench({ projectId }: { projectId: string }) {
         </>
       )}
       {current && current.datasetId === dataset?.id && <DataSurrogateEvidence surrogate={current} />}
-      {previous.length > 0 && <label><span>Retained data-driven surrogate evidence</span><select aria-label="Retained data-driven surrogate evidence" disabled={build.isPending} value={current?.id ?? ""} onChange={(event) => setCurrent(previous.find((item) => item.id === event.target.value))}><option value="">Choose a retained fit…</option>{previous.map((item) => <option key={item.id} value={item.id}>{item.inputColumns.join(", ")} → {item.outputColumn} · {new Date(item.createdAt).toLocaleString()}</option>)}</select></label>}
+      {previous.length > 0 && <label><span>Retained data-driven surrogate evidence</span><select aria-label="Retained data-driven surrogate evidence" disabled={build.isPending} value={current?.id ?? ""} onChange={(event) => setCurrent(previous.find((item) => item.id === event.target.value) ?? null)}><option value="">Choose a retained fit…</option>{previous.map((item) => <option key={item.id} value={item.id}>{item.inputColumns.join(", ")} → {item.outputColumn} · {new Date(item.createdAt).toLocaleString()}</option>)}</select></label>}
+      {requestedSurrogateId && datasetId === requestedDatasetId && previousQuery.isSuccess && !requested &&
+        <p className="inline-error" role="alert">The requested surrogate is unavailable for this dataset.</p>}
       {(datasetsQuery.isError || previousQuery.isError) && <p className="inline-error" role="alert">Retained data could not be loaded. <button className="button secondary" onClick={() => { void datasetsQuery.refetch(); void previousQuery.refetch(); }}>Retry retained data</button></p>}
       {error && <div className="inline-error" role="alert">{error}</div>}
     </section>
@@ -159,15 +168,20 @@ export function SurrogateStudio() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { projectId = "" } = useParams();
   const modelId = searchParams.get("modelId") ?? "";
+  const surrogateId = searchParams.get("surrogateId") ?? "";
+  const datasetId = searchParams.get("datasetId") ?? "";
   const setModelId = (id: string) => setSearchParams((current) => {
     const next = new URLSearchParams(current);
     next.set("modelId", id);
+    next.delete("surrogateId");
     return next;
   });
   const sourceMode = searchParams.get("source") === "data" ? "data" : "model";
   const setSourceMode = (source: "model" | "data") => setSearchParams((current) => {
     const next = new URLSearchParams(current);
     next.set("source", source);
+    next.delete("surrogateId");
+    next.delete("datasetId");
     return next;
   });
   const modelsQuery = useQuery({ queryKey: ["models", projectId], queryFn: () => api.listModels(projectId), enabled: Boolean(projectId) });
@@ -197,9 +211,9 @@ export function SurrogateStudio() {
       {sourceMode === "model" ? (
         <>
           <StudioModelPicker projectId={projectId} modelId={modelId} onModelChange={setModelId} returnTo="surrogates" />
-          {model && <SurrogateWorkbench key={model.id} model={model} projectId={projectId} />}
+          {model && <SurrogateWorkbench key={`${model.id}-${surrogateId}`} model={model} projectId={projectId} requestedSurrogateId={surrogateId} />}
         </>
-      ) : <DataSurrogateWorkbench projectId={projectId} />}
+      ) : <DataSurrogateWorkbench key={`${datasetId}-${surrogateId}`} projectId={projectId} requestedDatasetId={datasetId} requestedSurrogateId={surrogateId} />}
     </div>
   );
 }

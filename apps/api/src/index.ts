@@ -2,6 +2,9 @@ import { zValidator } from "@hono/zod-validator";
 import {
   boundedSubsetConfigSchema,
   calibrationValidationSchema,
+  COMPARISON_SCHEMA_VERSION,
+  comparisonResultSchema,
+  comparisonSettingsSchema,
   copySurrogateSchema,
   createCalibratedModelSchema,
   createModelVersionSchema,
@@ -13,6 +16,7 @@ import {
   designConfigurationError,
   distributionFitSchema,
   EXAMPLE_CATALOG,
+  morrisReductionSchema,
   type AnalysisTask,
   type CalibrationValidation,
   type Dataset,
@@ -30,6 +34,7 @@ import {
 } from "@uncertaintycat/contracts";
 import { generateText, Output, stepCountIs } from "ai";
 import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
@@ -82,6 +87,7 @@ import {
 } from "./db";
 import type { Env, Identity, RunTaskMessage } from "./env";
 import { createReportBundle } from "./exports";
+import { comparisonHistory, planMorrisReduction, projectModelEvidence, readComparison } from "./project-models";
 import {
   loadOperatorOverview,
   loadOperatorProject,
@@ -1216,6 +1222,12 @@ app.get("/api/v1/projects/:projectId/models", async (c) => {
   });
 });
 
+app.get("/api/v1/projects/:projectId/model-evidence", async (c) => {
+  const evidence = await projectModelEvidence(c.env, c.req.param("projectId"), authenticatedIdentity(c).ownerId);
+  if (!evidence) return jsonError(c, 404, "project_not_found", "Project not found.");
+  return c.json({ evidence });
+});
+
 app.post(
   "/api/v1/projects/:projectId/models",
   zValidator("json", createModelVersionSchema),
@@ -1684,67 +1696,27 @@ app.post(
         "incompatible_morris_evidence",
         "The reduction requires compatible OTMorris plugin evidence.",
       );
-    const dimension = definition.modelVersion.metadata.input_dimension;
-    const fixed = [...input.fixedVariables].sort(
-      (left, right) => left.index - right.index,
-    );
-    if (new Set(fixed.map((item) => item.index)).size !== fixed.length)
+    if (new Set(input.fixedVariables.map((item) => item.index)).size !== input.fixedVariables.length)
       return jsonError(
         c,
         422,
         "duplicate_fixed_variable",
         "Each fixed variable may be specified only once.",
       );
-    if (
-      fixed.some((item) => item.index >= dimension) ||
-      fixed.length >= dimension
-    )
+    const plan = planMorrisReduction(definition, input.fixedVariables);
+    if (!plan)
       return jsonError(
         c,
         422,
         "invalid_reduction",
         "Fixed indices must exist and at least one input must remain active.",
       );
-    const fixedIndices = fixed.map((item) => item.index);
-    const fixedValues = fixed.map((item) => item.value);
-    const retainedIndices = Array.from(
-      { length: dimension },
-      (_, index) => index,
-    ).filter((index) => !fixedIndices.includes(index));
-    const retainedVariables = retainedIndices.map(
-      (index) =>
-        definition.modelVersion.metadata.inputs[index]?.name ?? `X${index}`,
-    );
-    const fixedVariables = fixed.map((item) => ({
-      index: item.index,
-      name:
-        definition.modelVersion.metadata.inputs[item.index]?.name ??
-        `X${item.index}`,
-      value: item.value,
-    }));
-    const derivedSource = `${definition.source.trimEnd()}
-
-# UncertaintyCat derived reduction; parent source above remains immutable.
-import openturns as _uncertaintycat_ot
-_uncertaintycat_parent_model = model
-_uncertaintycat_parent_problem = problem
-_uncertaintycat_fixed_indices = ${JSON.stringify(fixedIndices)}
-_uncertaintycat_fixed_values = ${JSON.stringify(fixedValues)}
-_uncertaintycat_retained_indices = ${JSON.stringify(retainedIndices)}
-model = _uncertaintycat_ot.ParametricFunction(
-    _uncertaintycat_parent_model,
-    _uncertaintycat_fixed_indices,
-    _uncertaintycat_fixed_values,
-)
-problem = _uncertaintycat_parent_problem.getMarginal(_uncertaintycat_retained_indices)
-problem.setDescription(${JSON.stringify(retainedVariables)})
-`;
     return app.fetch(
       forwardedJsonRequest(
         c,
         `/api/v1/projects/${definition.project.id}/models`,
         {
-          source: derivedSource,
+          source: plan.source,
           sourceKind: "python",
           displayName: input.displayName,
           parentVersionId: modelVersionId,
@@ -1753,9 +1725,9 @@ problem.setDescription(${JSON.stringify(retainedVariables)})
             parentModelVersionId: modelVersionId,
             morrisRunId: input.morrisRunId,
             morrisPluginVersion: result.plugin_version,
-            fixedVariables,
-            retainedIndices,
-            retainedVariables,
+            fixedVariables: plan.fixedVariables,
+            retainedIndices: plan.retainedIndices,
+            retainedVariables: plan.retainedVariables,
             userConfirmed: input.confirmed,
           },
         },
@@ -1763,6 +1735,111 @@ problem.setDescription(${JSON.stringify(retainedVariables)})
       c.env,
       c.executionCtx,
     );
+  },
+);
+
+app.get("/api/v1/model-versions/:modelVersionId/comparisons", async (c) => {
+  const { ownerId } = authenticatedIdentity(c);
+  const modelId = c.req.param("modelVersionId");
+  const model = await c.env.DB.prepare(
+    `SELECT m.id FROM model_versions m JOIN projects p ON p.id = m.project_id
+     WHERE m.id = ? AND p.owner_id = ?`,
+  ).bind(modelId, ownerId).first();
+  if (!model) return jsonError(c, 404, "model_not_found", "Model version not found.");
+  return c.json({ comparisons: await comparisonHistory(c.env, modelId, ownerId) });
+});
+
+app.get("/api/v1/reduction-comparisons/:comparisonId", async (c) => {
+  const comparison = await readComparison(c.env, c.req.param("comparisonId"), authenticatedIdentity(c).ownerId);
+  if (!comparison) return jsonError(c, 404, "comparison_not_found", "Comparison not found.");
+  return c.json({ comparison });
+});
+
+app.post(
+  "/api/v1/model-versions/:modelVersionId/comparisons",
+  bodyLimit({ maxSize: 1_800_000 }),
+  zValidator("json", comparisonSettingsSchema, (validation, c) => {
+    if (!validation.success) return c.json({
+      error: { code: "invalid_comparison_settings", message: "Check the operating points, output, and optional tolerance and event settings." },
+    }, 422);
+  }),
+  async (c) => {
+    const { ownerId } = authenticatedIdentity(c);
+    const reducedId = c.req.param("modelVersionId");
+    const reduced = await loadModelDefinition(c.env, reducedId, ownerId);
+    if (!reduced) return jsonError(c, 404, "model_not_found", "Model version not found.");
+    const derivation = morrisReductionSchema.safeParse(reduced.modelVersion.derivation);
+    if (!derivation.success || derivation.data.parentModelVersionId !== reduced.modelVersion.parentVersionId)
+      return jsonError(c, 422, "reduction_required", "Choose a saved Morris reduction with a retained parent model.");
+    const fullId = derivation.data.parentModelVersionId;
+    const [full, screening] = await Promise.all([
+      loadModelDefinition(c.env, fullId, ownerId),
+      c.env.DB.prepare(
+        `SELECT t.id FROM analysis_tasks t JOIN runs r ON r.id = t.run_id
+         WHERE r.id = ? AND r.owner_id = ? AND r.model_version_id = ?
+           AND r.surrogate_model_id IS NULL AND t.analysis_key = 'morris' AND t.status = 'succeeded'
+           AND json_extract(t.result_json, '$.plugin_version') = ? LIMIT 1`,
+      ).bind(derivation.data.morrisRunId, ownerId, fullId, derivation.data.morrisPluginVersion).first(),
+    ]);
+    const plan = full && planMorrisReduction(full, derivation.data.fixedVariables);
+    if (!full || full.project.id !== reduced.project.id || !screening || !plan ||
+        plan.source !== reduced.source ||
+        JSON.stringify(plan.retainedIndices) !== JSON.stringify(derivation.data.retainedIndices))
+      return jsonError(c, 422, "invalid_reduction_lineage", "The reduced source could not be matched to its parent and retained screening evidence.");
+
+    const settings = c.req.valid("json");
+    if (settings.output_index >= full.modelVersion.metadata.output_dimension)
+      return jsonError(c, 422, "invalid_output_target", "The selected comparison output does not exist.");
+    const requestHash = await sha256Hex(JSON.stringify([COMPARISON_SCHEMA_VERSION, OPENTURNS_VERSION, UQ_CORE_VERSION, settings]));
+    const findRecord = () => c.env.DB.prepare(
+      "SELECT id FROM reduction_comparisons WHERE reduced_model_version_id = ? AND request_sha256 = ?",
+    ).bind(reducedId, requestHash).first<{ id: string }>();
+    const existing = await findRecord();
+    if (existing) {
+      const comparison = await readComparison(c.env, existing.id, ownerId);
+      if (comparison) return c.json({ comparison });
+    }
+
+    const response = await computeFetch(c.env, "/v1/reduction/compare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        full: { source: full.source, sha256: full.modelVersion.sourceHash },
+        reduced: { source: reduced.source, sha256: reduced.modelVersion.sourceHash },
+        retained_indices: plan.retainedIndices,
+        fixed_inputs: plan.fixedVariables,
+        settings,
+      }),
+    }).catch((error: unknown) => {
+      if (error instanceof ComputeImageUnavailable) throw error;
+      return null;
+    });
+    if (!response || response.status >= 500)
+      return jsonError(c, 503, "compute_unavailable", "The comparison service is unavailable. Retry shortly.");
+    const body = await response.json() as { result?: unknown; error?: { code?: string; message?: string } };
+    if (!response.ok)
+      return jsonError(c, 422, body.error?.code ?? "comparison_failed", body.error?.message ?? "The paired comparison failed.");
+    const evidence = comparisonResultSchema.safeParse(body.result);
+    if (!evidence.success || evidence.data.full_sha256 !== full.modelVersion.sourceHash ||
+        evidence.data.reduced_sha256 !== reduced.modelVersion.sourceHash ||
+        evidence.data.output_index !== settings.output_index)
+      return jsonError(c, 502, "invalid_comparison_evidence", "The compute response did not match the requested model pair.");
+
+    const id = crypto.randomUUID();
+    const createdAt = now();
+    const insert = await c.env.DB.prepare(
+      `INSERT INTO reduction_comparisons
+        (id, full_model_version_id, reduced_model_version_id, request_sha256, result_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(reduced_model_version_id, request_sha256) DO NOTHING`,
+    ).bind(id, fullId, reducedId, requestHash, JSON.stringify(evidence.data), createdAt).run();
+    if (insert.meta.changes === 1) return c.json({
+      comparison: { id, fullModelVersionId: fullId, reducedModelVersionId: reducedId, createdAt, result: evidence.data },
+    }, 201);
+    const winner = await findRecord();
+    const comparison = winner && await readComparison(c.env, winner.id, ownerId);
+    if (!comparison) return jsonError(c, 404, "comparison_not_found", "Comparison not found.");
+    return c.json({ comparison });
   },
 );
 

@@ -127,6 +127,7 @@ export function CalibrationHandoff({
         modelVersions: [modelVersion, ...(current?.modelVersions ?? []).filter((item) => item.id !== modelVersion.id)],
       }));
       void cache.invalidateQueries({ queryKey: ["models", projectId] });
+      void cache.invalidateQueries({ queryKey: ["model-evidence", projectId] });
       setSelectedId(modelVersion.id);
       setNewValidation(false);
       setCsv("");
