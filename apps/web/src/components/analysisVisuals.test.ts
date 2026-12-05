@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   ANALYSIS_VISUALIZATION_STRATEGY,
+  parityDomain,
+  sobolConfidenceRows,
   TABLE_CHART_DEFINITIONS,
 } from "./analysisVisuals";
 import { wrapChartLabel } from "./ResultView";
@@ -61,5 +63,27 @@ describe("analysis visualization strategy", () => {
       .toBe("Zv (Downstream)");
     expect(wrapChartLabel("Long calibrated engineering parameter"))
       .toBe("Long calibrated\nengineering\nparameter");
+  });
+
+  it("uses one plotted domain for observed and predicted values", () => {
+    expect(parityDomain([[10, 20], [15, 25]])).toEqual([9.25, 25.75]);
+    expect(parityDomain([[0, 0]])).toEqual([-1e-12, 1e-12]);
+    expect(parityDomain([])).toBeUndefined();
+  });
+
+  it("plots the retained Sobol intervals including values outside the theoretical range", () => {
+    const table = {
+      columns: ["Variable", "First Order", "First Lower", "First Upper", "Total Order", "Total Lower", "Total Upper"],
+      rows: [["Factor A", -0.03, -0.08, 0.02, 0.96, 0.9, 1.02]],
+      row_count: 1,
+      truncated: false,
+    };
+    expect(sobolConfidenceRows(table)).toEqual([{
+      input: "Factor A",
+      first: { estimate: -0.03, lower: -0.08, upper: 0.02 },
+      total: { estimate: 0.96, lower: 0.9, upper: 1.02 },
+    }]);
+    expect(sobolConfidenceRows({ ...table, rows: [["Factor B", null, 0, 0.1, 0.7, 0.6, 0.8]] }))
+      .toEqual([]);
   });
 });

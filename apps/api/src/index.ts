@@ -24,7 +24,7 @@ import {
   subsetSamplingIncompatibility,
   uploadDatasetSchema,
 } from "@uncertaintycat/contracts";
-import { generateText, Output, stepCountIs, streamText, tool } from "ai";
+import { generateText, Output, stepCountIs } from "ai";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
@@ -54,9 +54,12 @@ import {
   modelUnderstandingSectionsSchema,
   modelUnderstandingValidationIssues,
   renderStructuredModelUnderstanding,
+  reportAnswerSchema,
   reportChatSystemPrompt,
+  verifyReportAnswer,
 } from "./ai-prompts";
 import { computeFetch, destroyRunSandbox } from "./compute-client";
+import { reportChatTools } from "./report-chat-tools";
 import {
   ComputeRequestError,
   failRunTask,
@@ -1460,7 +1463,7 @@ app.post(
       `SELECT t.result_json
        FROM analysis_tasks t JOIN runs r ON r.id = t.run_id
        WHERE r.id = ? AND r.owner_id = ? AND r.model_version_id = ?
-         AND t.analysis_key = 'morris' AND t.status = 'succeeded'`,
+         AND r.surrogate_model_id IS NULL AND t.analysis_key = 'morris' AND t.status = 'succeeded'`,
     )
       .bind(input.morrisRunId, identity.ownerId, modelVersionId)
       .first<{ result_json: string }>();
@@ -1469,14 +1472,14 @@ app.post(
         c,
         422,
         "morris_evidence_required",
-        "A successful Morris run for this exact model version is required.",
+        "A successful direct-model Morris run for this exact model version is required.",
       );
     const result = parseJson<{
       plugin_version?: string;
       payload?: { tables?: { effects?: { rows?: unknown[][] } } };
     }>(morris.result_json, {});
     if (
-      !new Set(["2.0.0", "2.1.0"]).has(result.plugin_version ?? "") ||
+      !new Set(["2.0.0", "2.1.0", "2.2.0"]).has(result.plugin_version ?? "") ||
       !result.payload?.tables?.effects
     )
       return jsonError(
@@ -1526,20 +1529,18 @@ app.post(
     const derivedSource = `${definition.source.trimEnd()}
 
 # UncertaintyCat derived reduction; parent source above remains immutable.
+import openturns as _uncertaintycat_ot
 _uncertaintycat_parent_model = model
 _uncertaintycat_parent_problem = problem
 _uncertaintycat_fixed_indices = ${JSON.stringify(fixedIndices)}
 _uncertaintycat_fixed_values = ${JSON.stringify(fixedValues)}
 _uncertaintycat_retained_indices = ${JSON.stringify(retainedIndices)}
-model = ot.ParametricFunction(
+model = _uncertaintycat_ot.ParametricFunction(
     _uncertaintycat_parent_model,
     _uncertaintycat_fixed_indices,
     _uncertaintycat_fixed_values,
 )
-problem = ot.JointDistribution([
-    _uncertaintycat_parent_problem.getMarginal(index)
-    for index in _uncertaintycat_retained_indices
-])
+problem = _uncertaintycat_parent_problem.getMarginal(_uncertaintycat_retained_indices)
 problem.setDescription(${JSON.stringify(retainedVariables)})
 `;
     return app.fetch(
@@ -2372,7 +2373,7 @@ app.post("/api/v1/runs", zValidator("json", createRunSchema), async (c) => {
           `${analysis.analysisKey} is incompatible with this validated model.`,
       );
     }
-    if (analysis.analysisKey === "sobol" || analysis.analysisKey === "pce") {
+    if (analysis.analysisKey === "sobol" || analysis.analysisKey === "pce" || analysis.analysisKey === "morris") {
       if (!modelDimension)
         return jsonError(c, 422, "model_assessment_required", "Validate the model before planning this analysis design.");
       if (analysis.outputTargets.length > 1)
@@ -3015,219 +3016,72 @@ app.post(
     }
     const history = await c.env.DB.prepare(
       `SELECT role, content FROM chat_messages WHERE report_id = ? AND owner_id = ?
-     ORDER BY created_at DESC LIMIT 20`,
+     ORDER BY created_at DESC, rowid DESC LIMIT 20`,
     )
       .bind(report.id, identity.ownerId)
       .all<{ role: "user" | "assistant"; content: string }>();
-    await c.env.DB.prepare(
-      "INSERT INTO chat_messages (id, report_id, owner_id, role, content, created_at) VALUES (?, ?, ?, 'user', ?, ?)",
-    )
-      .bind(
-        crypto.randomUUID(),
-        report.id,
-        identity.ownerId,
-        input.message,
-        timestamp,
-      )
-      .run();
-
+    const { tools, observedFields } = reportChatTools(run.tasks);
     const chatStartedAt = Date.now();
-    const result = streamText({
-      model: createAiLanguageModel(c.env),
-      providerOptions: openAiOptions,
-      maxOutputTokens: 1_200,
-      maxRetries: 0,
-      timeout: REPORT_CHAT_TIMEOUT_MS,
-      system: reportChatSystemPrompt(
-        run.tasks.map((task) => ({
-          analysis: task.analysisKey,
-          status: task.status,
-        })),
-      ),
-      messages: [
-        ...history.results
-          .reverse()
-          .map((message) => ({ role: message.role, content: message.content })),
-        { role: "user" as const, content: input.message },
-      ],
-      stopWhen: stepCountIs(8),
-      tools: {
-        getReportOutline: tool({
-          description:
-            "Discover analysis sections, completion state, available stored field names, and persisted scalar metric/fact values. Answer from scalarValues when they contain the requested evidence; field names alone are never an answer. Use getAnalysisSummary when more context is needed.",
-          inputSchema: z.object({}),
-          execute: async () =>
-            run.tasks.map((task) => ({
-              analysis: task.analysisKey,
-              status: task.status,
-              available: task.result
-                ? {
-                    metrics: Object.keys(task.result.payload.metrics),
-                    facts: Object.keys(task.result.payload.facts),
-                    tables: Object.keys(task.result.payload.tables),
-                    series: Object.keys(task.result.payload.series),
-                    matrices: Object.keys(task.result.payload.matrices),
-                  }
-                : undefined,
-              scalarValues: task.result
-                ? {
-                    metrics: task.result.payload.metrics,
-                    facts: task.result.payload.facts,
-                  }
-                : undefined,
-            })),
+    try {
+      const result = await generateText({
+        model: createAiLanguageModel(c.env),
+        providerOptions: openAiOptions,
+        output: Output.object({
+          name: "report_interpretation",
+          schema: reportAnswerSchema,
         }),
-        getAnalysisSummary: tool({
-          description:
-            "Read all scalar metrics, grounded facts, warnings, assumptions, and available data names for one analysis.",
-          inputSchema: z.object({ analysisKey: z.string() }),
-          execute: async ({ analysisKey }) => {
-            const task = run.tasks.find(
-              (candidate) => candidate.analysisKey === analysisKey,
-            );
-            return task?.result
-              ? {
-                  metrics: task.result.payload.metrics,
-                  facts: task.result.payload.facts,
-                  warnings: task.result.warnings,
-                  assumptions: task.result.assumptions,
-                  availableTables: Object.keys(task.result.payload.tables),
-                  availableSeries: Object.keys(task.result.payload.series),
-                  availableMatrices: Object.keys(task.result.payload.matrices),
-                }
-              : { error: "Analysis result is unavailable." };
-          },
-        }),
-        getResultTable: tool({
-          description:
-            "Read a named stored table with bounded row pagination. Use this for row-level numerical claims.",
-          inputSchema: z.object({
-            analysisKey: z.string(),
-            tableName: z.string(),
-            offset: z.number().int().min(0).default(0),
-            limit: z.number().int().min(1).max(50).default(25),
-          }),
-          execute: async ({ analysisKey, tableName, offset, limit }) => {
-            const table = run.tasks.find(
-              (task) => task.analysisKey === analysisKey,
-            )?.result?.payload.tables[tableName];
-            return table
-              ? {
-                  columns: table.columns,
-                  rows: table.rows.slice(offset, offset + limit),
-                  rowCount: table.row_count,
-                  offset,
-                }
-              : { error: "The requested stored table does not exist." };
-          },
-        }),
-        getResultSeries: tool({
-          description:
-            "Read a bounded page from a named stored chart series for convergence, distribution, or trace claims.",
-          inputSchema: z.object({
-            analysisKey: z.string(),
-            seriesName: z.string(),
-            offset: z.number().int().min(0).default(0),
-            limit: z.number().int().min(1).max(200).default(100),
-          }),
-          execute: async ({ analysisKey, seriesName, offset, limit }) => {
-            const series = run.tasks.find(
-              (task) => task.analysisKey === analysisKey,
-            )?.result?.payload.series[seriesName];
-            return series
-              ? {
-                  name: series.name,
-                  xLabel: series.x_label,
-                  yLabel: series.y_label,
-                  x: series.x.slice(offset, offset + limit),
-                  y: series.y.slice(offset, offset + limit),
-                  pointCount: Math.max(series.x.length, series.y.length),
-                  offset,
-                }
-              : { error: "The requested stored series does not exist." };
-          },
-        }),
-        getResultMatrix: tool({
-          description:
-            "Read a bounded window from a named stored matrix for correlation or dependence claims.",
-          inputSchema: z.object({
-            analysisKey: z.string(),
-            matrixName: z.string(),
-            rowOffset: z.number().int().min(0).default(0),
-            rowLimit: z.number().int().min(1).max(50).default(25),
-            columnOffset: z.number().int().min(0).default(0),
-            columnLimit: z.number().int().min(1).max(50).default(25),
-          }),
-          execute: async ({
-            analysisKey,
-            matrixName,
-            rowOffset,
-            rowLimit,
-            columnOffset,
-            columnLimit,
-          }) => {
-            const matrix = run.tasks.find(
-              (task) => task.analysisKey === analysisKey,
-            )?.result?.payload.matrices[matrixName];
-            return matrix
-              ? {
-                  rowLabels: matrix.row_labels.slice(
-                    rowOffset,
-                    rowOffset + rowLimit,
-                  ),
-                  columnLabels: matrix.column_labels.slice(
-                    columnOffset,
-                    columnOffset + columnLimit,
-                  ),
-                  values: matrix.values
-                    .slice(rowOffset, rowOffset + rowLimit)
-                    .map((row) =>
-                      row.slice(columnOffset, columnOffset + columnLimit),
-                    ),
-                  rowCount: matrix.row_labels.length,
-                  columnCount: matrix.column_labels.length,
-                  rowOffset,
-                  columnOffset,
-                }
-              : { error: "The requested stored matrix does not exist." };
-          },
-        }),
-      },
-      onFinish: async ({ text }) => {
-        if (text) {
-          await c.env.DB.prepare(
-            "INSERT INTO chat_messages (id, report_id, owner_id, role, content, created_at) VALUES (?, ?, ?, 'assistant', ?, ?)",
-          ).bind(crypto.randomUUID(), report.id, identity.ownerId, text, now()).run();
-          console.log(
-            JSON.stringify({
-              event: "report_chat_generation_succeeded",
-              requestId: c.get("requestId"),
-              reportId: report.id,
-              aiProvider: runtime.provider,
-              aiModelId: runtime.models.reportChat.modelId,
-              durationMs: Date.now() - chatStartedAt,
-              outputCharacters: text.length,
-            }),
-          );
-        }
-      },
-      onError: ({ error }) => {
-        const failure = generationFailure(error);
-        console.error(
-          JSON.stringify({
-            event: "report_chat_generation_failed",
-            requestId: c.get("requestId"),
-            reportId: report.id,
-            aiProvider: runtime.provider,
-            aiModelId: runtime.models.reportChat.modelId,
-            durationMs: Date.now() - chatStartedAt,
-            diagnostic: failure.diagnostic,
-            providerStatusCode: failure.providerStatusCode,
-          }),
-        );
-      },
-    });
-    return result.toTextStreamResponse();
+        maxOutputTokens: 1_200,
+        maxRetries: 0,
+        timeout: REPORT_CHAT_TIMEOUT_MS,
+        system: reportChatSystemPrompt(
+          run.tasks.map((task) => ({ analysis: task.analysisKey, status: task.status })),
+        ),
+        messages: [
+          ...history.results.reverse().map(({ role, content }) => ({ role, content })),
+          { role: "user", content: input.message },
+        ],
+        stopWhen: stepCountIs(8),
+        tools,
+      });
+      const answer = verifyReportAnswer(result.output, observedFields);
+      const storeMessage = (role: "user" | "assistant", content: string, createdAt: string) =>
+        c.env.DB.prepare(
+          "INSERT INTO chat_messages (id, report_id, owner_id, role, content, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ).bind(crypto.randomUUID(), report.id, identity.ownerId, role, content, createdAt);
+      await c.env.DB.batch([
+        storeMessage("user", input.message, timestamp),
+        storeMessage("assistant", answer, now()),
+      ]);
+      console.log(JSON.stringify({
+        event: "report_chat_generation_succeeded",
+        requestId: c.get("requestId"),
+        reportId: report.id,
+        aiProvider: runtime.provider,
+        aiModelId: result.response.modelId,
+        durationMs: Date.now() - chatStartedAt,
+        outputCharacters: answer.length,
+      }));
+      c.header("Cache-Control", "private, no-store");
+      return c.text(answer);
+    } catch (error) {
+      const failure = generationFailure(error);
+      console.error(JSON.stringify({
+        event: "report_chat_generation_failed",
+        requestId: c.get("requestId"),
+        reportId: report.id,
+        aiProvider: runtime.provider,
+        aiModelId: runtime.models.reportChat.modelId,
+        durationMs: Date.now() - chatStartedAt,
+        diagnostic: failure.diagnostic,
+        providerStatusCode: failure.providerStatusCode,
+      }));
+      const message = failure.status === 504
+        ? "The report explanation took too long. Try asking about one result."
+        : failure.status === 503
+          ? "The report explanation service is busy. Please retry shortly."
+          : "A verified AI answer could not be completed. Try asking about one analysis or field.";
+      return jsonError(c, failure.status, "report_chat_failed", message);
+    }
   },
 );
 

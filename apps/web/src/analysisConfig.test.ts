@@ -1,6 +1,7 @@
 import {
   boundedSubsetConfigSchema,
   designConfigurationError,
+  morrisBudget,
   pceBudget,
   sobolBudget,
   starterPceDegree,
@@ -38,6 +39,15 @@ function assessedLimits(capability: "hsic" | "target_hsic", maximum: number) {
 }
 
 describe("analysis request defaults", () => {
+  it("matches feasible Morris grids at one input and at the maximum dimension", () => {
+    expect(morrisBudget(1, 6)).toEqual({ maximum: 9, trajectories: 9, evaluations: 18 });
+    expect(designConfigurationError("morris", { trajectories: 10 }, 1)).toMatch(/at most 9/);
+    expect(morrisBudget(2, 4).maximum).toBe(18);
+    expect(morrisBudget(128, 6)).toEqual({ maximum: 30, trajectories: 10, evaluations: 1290 });
+    expect(designConfigurationError("morris", { trajectories: 31 }, 128)).toMatch(/at most 30/);
+    expect(designConfigurationError("morris", {}, 129)).toMatch(/at most 128 inputs/);
+  });
+
   it("shows the exact Sobol evaluation count and bounds the maximum-dimensional default", () => {
     expect(sobolBudget(2, true, 1000).evaluations).toBe(4_000);
     expect(sobolBudget(3, true, 1000).evaluations).toBe(8_000);

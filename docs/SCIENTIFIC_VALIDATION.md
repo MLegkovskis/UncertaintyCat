@@ -100,8 +100,13 @@ evaluation accounting. Full provenance, limitations and sources are in the
 - ANCOVA: two to ten continuous dependent inputs, a bounded polynomial basis, and dependent-holdout Q2 of
   at least 0.8; physical and correlation contributions are first-order and may include negative correlation
   contributions.
-- Morris: the pinned official `otmorris==0.21` module is authoritative; independent marginals and trajectories operate in probability space so unbounded marginals remain
-  finite without inventing physical bounds.
+- Morris: OTMorris 0.21 supplies the trajectories and estimator. Probability-space trajectories
+  for independent inputs are mapped through bounded marginal quantiles. At one input and
+  six grid levels, nine distinct trajectories yield 18 model evaluations. Up to 128 inputs,
+  admission checks the distinct grid, a ceiling of 100 trajectories and 500,000 design cells.
+  The first excluded cases are verified in the [Morris evidence](openturns-sync/evidence/morris.json).
+  A reduced direct model fixes explicit values and preserves the upstream marginal law of the
+  retained inputs. Screening and reduction require validation in the intended operating domain.
 - HSIC: normalized empirical Gaussian-kernel dependence; permutation p-values are finite-sample evidence,
   not a causal claim. Continuous inputs and a variable scalar output are required. The validation assessment
   publishes a model-specific maximum sample size at the fixed default permutation count, and core repeats the

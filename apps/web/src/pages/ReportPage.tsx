@@ -14,14 +14,18 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { api } from "../api";
 import { analysisDisplayName } from "../analysisNames";
-import { ChatPanel } from "../components/ChatPanel";
-import { Markdown } from "../components/Markdown";
 import { ResultView } from "../components/ResultView";
 import { StatusBadge } from "../components/Status";
 import type { AnalysisResult, ModelMetadata } from "@uncertaintycat/contracts";
 
 const PythonSource = lazy(() => import("../components/PythonSource").then(
   ({ PythonSource }) => ({ default: PythonSource }),
+));
+const ChatPanel = lazy(() => import("../components/ChatPanel").then(
+  ({ ChatPanel }) => ({ default: ChatPanel }),
+));
+const Markdown = lazy(() => import("../components/Markdown").then(
+  ({ Markdown }) => ({ default: Markdown }),
 ));
 
 function equationMarkdownText(value: string) {
@@ -58,14 +62,16 @@ function ModelEquationSummary({
     <div className="symbolic-definition">
       <div>
         <strong>Rendered equations</strong>
-        <Markdown>
-          {equations
-            .map(
-              (equation) =>
-                `**${equationMarkdownText(equation.outputName)}**\n\n$$${equationMathBody(equation.latex)}$$`,
-            )
-            .join("\n\n")}
-        </Markdown>
+        <Suspense fallback={<p role="status">Loading equation rendering…</p>}>
+          <Markdown>
+            {equations
+              .map(
+                (equation) =>
+                  `**${equationMarkdownText(equation.outputName)}**\n\n$$${equationMathBody(equation.latex)}$$`,
+              )
+              .join("\n\n")}
+          </Markdown>
+        </Suspense>
       </div>
     </div>
   );
@@ -126,12 +132,11 @@ function MorrisReduction({
 }) {
   const table = result.payload.tables.effects;
   const rows = table?.rows ?? [];
-  const defaults = Object.fromEntries(
-    rows.map((row, index) => [String(row[0]), Boolean(row[5]) || index === 0]),
+  const [retained, setRetained] = useState<Record<number, boolean>>(() =>
+    Object.fromEntries(model.inputs.map((input) => [input.index, rows[input.index]?.[5] === true])),
   );
-  const [retained, setRetained] = useState<Record<string, boolean>>(defaults);
-  const [fixedValues, setFixedValues] = useState<Record<string, string>>(
-    Object.fromEntries(model.inputs.map((input) => [input.name, String(input.mean ?? 0)])),
+  const [fixedValues, setFixedValues] = useState<Record<number, string>>(() =>
+    Object.fromEntries(model.inputs.map((input) => [input.index, String(input.mean ?? "")])),
   );
   const [displayName, setDisplayName] = useState("Morris-screened model");
   const [confirmed, setConfirmed] = useState(false);
@@ -139,9 +144,10 @@ function MorrisReduction({
   const [error, setError] = useState<string>();
   const [copyStatus, setCopyStatus] = useState<string>();
   const fixedVariables = model.inputs
-    .filter((input) => !retained[input.name])
-    .map((input) => ({ index: input.index, value: Number(fixedValues[input.name]) }));
-  const validFixedValues = model.inputs.filter((input) => !retained[input.name]).every((input) => Boolean(fixedValues[input.name]?.trim()) && Number.isFinite(Number(fixedValues[input.name])));
+    .filter((input) => !retained[input.index])
+    .map((input) => ({ index: input.index, value: Number(fixedValues[input.index]) }));
+  const validFixedValues = fixedVariables.every(({ index, value }) => Boolean(fixedValues[index]?.trim()) && Number.isFinite(value));
+  const threshold = Number(result.payload.metrics.candidate_threshold_fraction ?? 0.05);
   const mutation = useMutation({
     mutationFn: () =>
       api.createReducedModel(modelVersionId, {
@@ -160,28 +166,31 @@ function MorrisReduction({
     enabled: Boolean(createdModelId),
   });
   if (!table) return null;
+  if (rows.length !== model.input_dimension || model.inputs.some((input) => rows[input.index]?.[0] !== input.name))
+    return <p className="inline-error">The retained screening rows cannot be matched to the source inputs. Run Morris screening on this model before deriving a reduced version.</p>;
   return (
     <section className="morris-reduction">
       <div className="section-copy">
         <span className="section-kicker">Optional derived version</span>
         <h3>Confirm active and fixed variables</h3>
         <p>
-          The default candidate rule is {Number(result.payload.metrics.candidate_threshold_fraction ?? 0.05) * 100}% of the largest mean absolute effect. It is a screening rule, not proof of irrelevance.
+          The initial selection uses {threshold.toLocaleString(undefined, { style: "percent", maximumFractionDigits: 3 })} of the largest mean absolute effect. Review every proposed fixed value before using the reduced model.
         </p>
+        <p><strong>{model.input_dimension - fixedVariables.length} active · {fixedVariables.length} fixed</strong></p>
       </div>
       <div className="table-scroll" tabIndex={0}>
         <table className="engineering-table">
           <thead><tr><th>Retain</th><th>Input</th><th>Mean |effect|</th><th>Rank</th><th>Fixed value if removed</th></tr></thead>
           <tbody>
-            {rows.map((row) => {
-              const name = String(row[0]);
+            {model.inputs.map(({ index, name }) => {
+              const row = rows[index]!;
               return (
-                <tr key={name}>
-                  <td><input aria-label={`Retain ${name}`} type="checkbox" checked={retained[name] ?? false} onChange={(event) => { setRetained({ ...retained, [name]: event.target.checked }); setConfirmed(false); }} /></td>
+                <tr key={index}>
+                  <td><input aria-label={`Retain ${name}`} type="checkbox" checked={retained[index] ?? false} onChange={(event) => { setRetained({ ...retained, [index]: event.target.checked }); setConfirmed(false); }} /></td>
                   <td><strong>{name}</strong></td>
                   <td>{Number(row[2]).toPrecision(5)}</td>
                   <td>{String(row[4])}</td>
-                  <td><input aria-label={`Fixed value for ${name}`} type="number" value={fixedValues[name] ?? ""} disabled={retained[name] ?? false} onChange={(event) => { setFixedValues({ ...fixedValues, [name]: event.target.value }); setConfirmed(false); }} /></td>
+                  <td><input aria-label={`Fixed value for ${name}`} type="number" step="any" value={fixedValues[index] ?? ""} disabled={retained[index] ?? false} onChange={(event) => { setFixedValues({ ...fixedValues, [index]: event.target.value }); setConfirmed(false); }} /></td>
                 </tr>
               );
             })}
@@ -537,7 +546,7 @@ export function ReportPage({
             {section.result ? (
               <>
                 <ResultView result={section.result} />
-                {!shared && !operator && section.key === "morris" && (
+                {!shared && !operator && section.key === "morris" && report.evidenceSource === "direct" && report.model.input_dimension > 1 && (
                   <MorrisReduction
                     key={report.runId}
                     result={section.result}
@@ -560,7 +569,11 @@ export function ReportPage({
           </section>
         ))}
       </article>
-      {!shared && !operator && <ChatPanel reportId={report.id} />}
+      {!shared && !operator && (
+        <Suspense fallback={<aside className="chat-panel"><p role="status">Loading report chat…</p></aside>}>
+          <ChatPanel key={report.id} reportId={report.id} />
+        </Suspense>
+      )}
     </div>
   );
 }

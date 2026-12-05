@@ -10,16 +10,16 @@
   "latest_stable_upstream_commit_reviewed": "dd883c7bdea2ffd2104398060d0a4b2b8c51034d",
   "catalog_plugin_count": 15,
   "scientific_change_policy_version": 1,
-  "scientific_evidence_manifest_count": 5,
+  "scientific_evidence_manifest_count": 6,
   "cycle_record": "docs/openturns-sync/2026-12-05-engine-and-designs.md",
   "starting_commit": "8bfd1740ca750d94e3b095cb5d0255851254943d",
   "last_delivered_candidate": {
-    "key": "sobol",
-    "name": "Bounded Saltelli design and dimension-aware PCE admission",
-    "plugin_version": "2.1.0",
+    "key": "morris",
+    "name": "Feasible distinct OTMorris grids and bounded screening",
+    "plugin_version": "2.2.0",
     "result_schema_version": "1.0.0",
-    "upstream_basis": "Pinned SobolIndicesExperiment, linear enumeration and sparse least-squares sources were checked against native row counts and analytic benchmarks with OpenTURNS 1.28.",
-    "decision": "implemented"
+    "decision": "implemented",
+    "upstream_basis": "Pinned OTMorris MorrisExperimentGrid admits at most nine distinct six-level trajectories in one dimension. Application admission also accounts for all generated input cells."
   },
   "reviewed_candidates": [
     {
@@ -41,6 +41,11 @@
       "name": "Cross-entropy importance sampling and low-discrepancy designs",
       "decision": "deferred",
       "reason": "Workflows need independent baselines, evidence and bounded stopping/weight or randomized design semantics."
+    },
+    {
+      "name": "Morris grid and evaluation sizing",
+      "decision": "implemented",
+      "reason": "Eliminates the default one-dimensional failure and avoids repeatedly constructing marginal distributions during the same grid transformation."
     }
   ],
   "uncertaintycat_otmorris_pin": "0.21"

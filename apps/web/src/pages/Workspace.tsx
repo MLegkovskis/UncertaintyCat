@@ -803,7 +803,6 @@ export function Workspace() {
   const [savedModel, setSavedModel] = useState<ModelVersion>();
   const [selected, setSelected] = useState<string[]>([
     "monte_carlo",
-    "eda",
   ]);
   const [sampleSize, setSampleSize] = useState<number>(ANALYSIS_DEFAULTS.sampleSize);
   const [requestedSobolSize, setRequestedSobolSize] = useState<number>();

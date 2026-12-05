@@ -17,6 +17,10 @@ MAXIMUM_PCE_TRAINING = 10_000
 MINIMUM_PCE_VALIDATION = 20
 DEFAULT_PCE_VALIDATION = 256
 MAXIMUM_PCE_VALIDATION = 2_000
+MAXIMUM_MORRIS_DIMENSION = 128
+MAXIMUM_MORRIS_TRAJECTORIES = 100
+MAXIMUM_MORRIS_INPUT_CELLS = 500_000
+DEFAULT_MORRIS_TRAJECTORIES = 10
 
 
 def sobol_design_multiplier(dimension: int, second_order: bool) -> int:
@@ -42,3 +46,14 @@ def starter_pce_degree(dimension: int) -> int:
 
 def starter_pce_training(terms: int) -> int:
     return max(256, 2 * terms)
+
+
+def maximum_morris_trajectories(dimension: int, levels: int) -> int:
+    # With a unit grid jump, the zero starting point can only move up.
+    # For higher dimensions the upstream constructor's bound is stricter.
+    distinct_limit = 2 * levels - 3 if dimension == 1 else 2 * (levels - 1) ** dimension
+    return min(
+        MAXIMUM_MORRIS_TRAJECTORIES,
+        distinct_limit,
+        MAXIMUM_MORRIS_INPUT_CELLS // (dimension * (dimension + 1)),
+    )

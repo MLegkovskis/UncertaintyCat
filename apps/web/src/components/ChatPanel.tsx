@@ -2,7 +2,7 @@ import { Bot, Send, User } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { api, readTextStream } from "../api";
+import { api } from "../api";
 import { Markdown } from "./Markdown";
 
 interface Message {
@@ -17,6 +17,7 @@ export function ChatPanel({ reportId }: { reportId: string }) {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
+  const [loadingHistory, setLoadingHistory] = useState(true);
   const session = useQuery({
     queryKey: ["session-policy"],
     queryFn: api.session,
@@ -32,7 +33,12 @@ export function ChatPanel({ reportId }: { reportId: string }) {
         if (active)
           setMessages(stored.map(({ role, content }) => ({ role, content })));
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) setError("Chat history could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setLoadingHistory(false);
+      });
     return () => {
       active = false;
     };
@@ -40,7 +46,7 @@ export function ChatPanel({ reportId }: { reportId: string }) {
 
   async function send() {
     const message = input.trim();
-    if (!message || sending) return;
+    if (!message || sending || loadingHistory) return;
     setInput("");
     setError(undefined);
     setSending(true);
@@ -68,24 +74,19 @@ export function ChatPanel({ reportId }: { reportId: string }) {
         };
         throw new Error(body.error?.message ?? "Chat is unavailable.");
       }
-      await readTextStream(response, (chunk) =>
-        setMessages((current) =>
-          current.map((item, index) =>
-            index === current.length - 1
-              ? { ...item, content: item.content + chunk }
-              : item,
-          ),
-        ),
-      );
+      const answer = await response.text();
+      if (!answer.trim()) throw new Error("The report explanation returned an empty answer.");
+      setMessages((current) => [...current.slice(0, -1), { role: "assistant", content: answer }]);
     } catch (caught) {
       setError(
         caught instanceof DOMException && caught.name === "AbortError"
-          ? "The AI provider did not answer within 50 seconds. Please retry; failed requests are not charged."
+          ? "The AI provider did not answer within 50 seconds. Try asking about one result."
           : caught instanceof Error
             ? caught.message
-            : "Chat failed. Please retry; failed requests are not charged.",
+            : "The report explanation could not be loaded. Please retry.",
       );
-      setMessages((current) => current.slice(0, -1));
+      setMessages((current) => current.slice(0, -2));
+      setInput((current) => current || message);
     } finally {
       window.clearTimeout(timeout);
       setSending(false);
@@ -101,13 +102,13 @@ export function ChatPanel({ reportId }: { reportId: string }) {
         <div>
           <strong>Ask this report</strong>
           <small>
-            Answers use stored facts and cite their analysis source.
+            Follow a source link to inspect the numerical evidence.
           </small>
           <small>{aiModelLabel}</small>
         </div>
       </div>
       <div className="chat-messages" aria-live="polite" aria-busy={sending}>
-        {messages.length === 0 && (
+        {messages.length === 0 && !loadingHistory && (
           <div className="chat-suggestions">
             <p>Try asking:</p>
             {[
@@ -128,24 +129,25 @@ export function ChatPanel({ reportId }: { reportId: string }) {
           </div>
         ))}
       </div>
-      {error && <p className="inline-error">{error}</p>}
+      {error && <p className="inline-error" role="alert">{error}</p>}
       <div className="chat-input">
         <textarea
           aria-label="Question about report"
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               void send();
             }
           }}
           placeholder="Ask about a result…"
+          maxLength={4_000}
           rows={2}
         />
         <button
           onClick={() => void send()}
-          disabled={sending || !input.trim()}
+          disabled={loadingHistory || sending || !input.trim()}
           aria-label="Send question"
         >
           <Send />

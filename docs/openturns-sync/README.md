@@ -3,7 +3,10 @@
 The current reviewed stable pair is OpenTURNS `1.28` and OTMorris `0.21`.
 The [December engine and design review](2026-12-05-engine-and-designs.md) records the pin change,
 artifact compatibility and Sobol/PCE resource checks. Compare paired wheel availability and
-old promoted XML before proposing a future release. Each new result records its engine version,
+old promoted XML before proposing a future release. For official modules, pin the
+implementation and benchmark links in their own upstream repository. Morris manifests
+pin the official `openturns/otmorris` source and verify real trajectory counts.
+Each new result records its engine version,
 and exact reruns require that recorded version.
 
 This is the operating manual and copy-paste agent brief for keeping UncertaintyCat scientifically aligned

@@ -16,6 +16,7 @@ import {
   reportChatSystemPrompt,
   REPORT_CHAT_SYSTEM_PROMPT,
   validModelUnderstanding,
+  verifyReportAnswer,
 } from "./ai-prompts";
 
 function definition(
@@ -291,5 +292,20 @@ Questions.`;
     ]);
     expect(prompt).toContain('"analysis":"sobol","status":"succeeded"');
     expect(prompt).toContain('"analysis":"taylor","status":"succeeded"');
+  });
+
+  it("requires every grounded report citation to have been read in the current turn", () => {
+    const observed = new Set(["analysis.metric:sobol.model_evaluations"]);
+    expect(verifyReportAnswer({
+      status: "grounded",
+      answer: "OpenTURNS evaluated 4,096 points. [analysis.metric:sobol.model_evaluations]",
+    }, observed)).toContain("4,096");
+    expect(() => verifyReportAnswer({
+      status: "grounded",
+      answer: "[analysis.metric:sobol.model_evaluations] [analysis.table:sobol.indices]",
+    }, observed)).toThrow(/Report evidence verification/);
+    expect(() => verifyReportAnswer({ status: "grounded", answer: "42" }, observed)).toThrow();
+    expect(verifyReportAnswer({ status: "missing_evidence", answer: "Unverified 42" }, observed))
+      .toBe("The stored report does not contain the evidence needed to answer this question.");
   });
 });

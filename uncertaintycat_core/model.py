@@ -20,6 +20,7 @@ from uncertaintycat_core.contracts import (
     VariableMetadata,
     WorkflowRecommendation,
 )
+from uncertaintycat_core.design_budgets import MAXIMUM_MORRIS_DIMENSION
 from uncertaintycat_core.equations import extract_model_equations
 from uncertaintycat_core.errors import InvalidModelError, UnsafeModelError
 
@@ -39,9 +40,10 @@ def recommend_workflow(
     input_dimension: int,
     projected_1000_evaluation_runtime_ms: float,
     surrogate_eligible: bool,
+    screening_eligible: bool = True,
 ) -> WorkflowRecommendation:
     """Choose the next scientific workspace from measured model properties."""
-    if input_dimension >= 15:
+    if screening_eligible and 15 <= input_dimension <= MAXIMUM_MORRIS_DIMENSION:
         return WorkflowRecommendation(
             path="dimensionality_reduction",
             rationale_codes=["HIGH_DIMENSION_SCREENING"],
@@ -270,6 +272,7 @@ def compile_model(source: str, *, validation_sample_size: int = 8, seed: int = 4
     workflow = recommend_workflow(
         input_dimension=input_dimension,
         projected_1000_evaluation_runtime_ms=projected_runtime_ms,
+        screening_eligible=not dependent_inputs,
         surrogate_eligible=(
             (continuous == input_dimension and input_dimension <= 10) or smooth_candidate
         ),

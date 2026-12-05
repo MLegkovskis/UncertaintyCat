@@ -494,7 +494,7 @@ export const ANALYSIS_CATALOG: AnalysisCatalogEntry[] = [
   },
   {
     "key": "morris",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "result_schema_version": "1.0.0",
     "name": "Morris Screening",
     "category": "Sensitivity",
@@ -513,11 +513,18 @@ export const ANALYSIS_CATALOG: AnalysisCatalogEntry[] = [
       "additionalProperties": false,
       "properties": {
         "trajectories": {
-          "default": 10,
-          "maximum": 1000,
-          "minimum": 4,
-          "title": "Trajectories",
-          "type": "integer"
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 4,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trajectories"
         },
         "levels": {
           "default": 6,

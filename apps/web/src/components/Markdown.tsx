@@ -1,11 +1,10 @@
 import type { ComponentProps } from "react";
+import { REPORT_EVIDENCE_CITATION, reportEvidenceAnchor, type ReportEvidenceKind } from "@uncertaintycat/contracts";
 import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 
-const EVIDENCE_CITATION =
-  /(?:\[|【)analysis\.(metric|fact|table|series|matrix):([A-Za-z0-9_-]+)\.([A-Za-z0-9_.-]+)(?:\]|】)/g;
 const EVIDENCE_LINK_PREFIX = "#evidence-";
 
 const ANALYSIS_LABELS: Record<string, string> = {
@@ -55,7 +54,7 @@ function remarkHumanizeSchemaKeys() {
 
 export function formatEvidenceCitations(markdown: string) {
   return markdown.replace(
-    EVIDENCE_CITATION,
+    REPORT_EVIDENCE_CITATION,
     (token, kind: string, analysis: string, field: string) => {
       const analysisLabel = ANALYSIS_LABELS[analysis.toLowerCase()] ?? humanize(analysis);
       const label = `Source: ${analysisLabel} · ${humanize(field)}`;
@@ -93,18 +92,26 @@ export function Markdown({
         rehypePlugins={[rehypeKatex]}
         components={{
           a: ({ href, children: linkChildren, ...props }: ComponentProps<"a">) => {
-            if (href?.startsWith(EVIDENCE_LINK_PREFIX)) {
-              const rawToken = decodeURIComponent(href.slice(EVIDENCE_LINK_PREFIX.length));
-              return (
-                <span
+            if (evidenceCitations && href?.startsWith(EVIDENCE_LINK_PREFIX)) {
+              let rawToken: string;
+              try {
+                rawToken = decodeURIComponent(href.slice(EVIDENCE_LINK_PREFIX.length));
+              } catch {
+                return <span>{linkChildren}</span>;
+              }
+              const [, kind, analysis, field] = [...rawToken.matchAll(REPORT_EVIDENCE_CITATION)][0] ?? [];
+              if (kind && analysis && field) return (
+                <a
                   className="evidence-citation"
                   title={`${props.title ?? "Stored evidence"}: ${rawToken}`}
                   data-evidence={rawToken}
+                  href={`#${reportEvidenceAnchor(kind as ReportEvidenceKind, analysis, field)}`}
                 >
                   {linkChildren}
-                </span>
+                </a>
               );
             }
+            if (evidenceCitations) return <span>{linkChildren}</span>;
             return <a href={href} target="_blank" rel="noreferrer" {...props}>{linkChildren}</a>;
           },
         }}

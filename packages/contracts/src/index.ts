@@ -19,6 +19,7 @@ export interface ExampleCatalogEntry {
 }
 
 export { EXAMPLE_CATALOG } from "./example-catalog.generated";
+export { REPORT_EVIDENCE_CITATION, reportEvidenceAnchor, type ReportEvidenceKind } from "./report-evidence";
 export {
   DEFAULT_PCE_VALIDATION,
   designConfigurationError,
@@ -28,6 +29,7 @@ export {
   MINIMUM_PCE_TRAINING,
   MINIMUM_PCE_VALIDATION,
   MINIMUM_SOBOL_BASE_SIZE,
+  morrisBudget,
   pceBudget,
   sobolBudget,
   starterPceDegree,

@@ -2849,8 +2849,22 @@ tbody tr:hover td {
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: color-mix(in srgb, var(--panel-2) 88%, var(--cyan));
-  font: 9px/1.35 var(--font-mono);
+  font: 11px/1.4 var(--font-mono);
   vertical-align: baseline;
+}
+.result-view [id^="evidence-"] {
+  scroll-margin-top: 96px;
+}
+.result-view [id^="evidence-"]:target {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+.chart-evidence-anchor {
+  display: block;
+}
+.result-block > summary {
+  padding: 12px 16px;
+  cursor: pointer;
 }
 .chat-message .markdown {
   padding: 10px 12px;

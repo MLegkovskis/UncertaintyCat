@@ -89,7 +89,7 @@ def test_morris_handles_unbounded_borehole_marginals_without_endpoint_nan() -> N
         ),
         seed=42,
     )
-    assert result.plugin_version == "2.1.0"
+    assert result.plugin_version == "2.2.0"
     assert result.payload.metrics["tail_probability"] == 1.0e-6
     assert "NaN" not in result.model_dump_json()
 

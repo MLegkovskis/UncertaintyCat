@@ -246,11 +246,14 @@ deterministic metadata. D1 caches the brief per immutable model version and
 prompt/model version. A 60-second lease prevents overlapping generations. Owners
 can request up to 20 initial generations and three manual regenerations per day.
 
-Report chat receives bounded prior conversation and can call only five read-only
-tools covering the outline, scalar summary, tables, series, and matrices. It cites
-the persisted fields used to answer. Report chat never receives model source.
-The Worker limits tool steps, persists completed turns, and reserves each
-provider request against the 100-message daily quota.
+Report chat receives bounded prior conversation and five read-only tools for the current
+report. Tools expose scalar values or bounded pages of persisted evidence. The Worker
+validates the structured response and checks its citations against fields read during that
+turn before returning the answer. Citation links open the corresponding report evidence.
+The check verifies the source reference. Readers can inspect the retained values to verify
+the interpretation. The tools never send model source. The Worker persists the question
+and accepted answer in one write batch and counts each provider attempt against the
+100-request daily quota.
 
 ## Operator reads
 

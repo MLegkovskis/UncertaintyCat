@@ -13,6 +13,9 @@ const MAXIMUM_PCE_TRAINING = 10_000;
 export const MINIMUM_PCE_VALIDATION = 20;
 export const DEFAULT_PCE_VALIDATION = 256;
 export const MAXIMUM_PCE_VALIDATION = 2_000;
+const MAXIMUM_MORRIS_DIMENSION = 128;
+const MAXIMUM_MORRIS_TRAJECTORIES = 100;
+const MAXIMUM_MORRIS_INPUT_CELLS = 500_000;
 
 const scalarAnalysisFields = {
   seed: z.number().int().nonnegative().optional(),
@@ -30,6 +33,14 @@ const pceConfig = z.object({
   training_size: z.number().int().min(MINIMUM_PCE_TRAINING).max(MAXIMUM_PCE_TRAINING).nullable().optional(),
   validation_size: z.number().int().min(MINIMUM_PCE_VALIDATION).max(MAXIMUM_PCE_VALIDATION).optional(),
   sparse: z.boolean().optional(),
+  ...scalarAnalysisFields,
+}).strict();
+
+const morrisConfig = z.object({
+  trajectories: z.number().int().min(4).max(MAXIMUM_MORRIS_TRAJECTORIES).nullable().optional(),
+  levels: z.number().int().min(4).max(50).optional(),
+  candidate_threshold_fraction: z.number().min(0).max(1).optional(),
+  tail_probability: z.number().gt(0).lt(0.1).optional(),
   ...scalarAnalysisFields,
 }).strict();
 
@@ -61,11 +72,28 @@ export function starterPceDegree(dimension: number) {
   return [3, 2, 1].find((degree) => pceBudget(dimension, degree).terms <= MAXIMUM_PCE_TERMS) ?? 1;
 }
 
+export function morrisBudget(dimension: number, levels: number, requested?: number) {
+  const distinctLimit = dimension === 1 ? 2 * levels - 3 : 2 * (levels - 1) ** dimension;
+  const maximum = Math.min(MAXIMUM_MORRIS_TRAJECTORIES, distinctLimit,
+    Math.floor(MAXIMUM_MORRIS_INPUT_CELLS / (dimension * (dimension + 1))));
+  const trajectories = requested ?? Math.min(10, maximum);
+  return { trajectories, maximum, evaluations: trajectories * (dimension + 1) };
+}
+
 export function designConfigurationError(
-  method: "pce" | "sobol",
+  method: "pce" | "sobol" | "morris",
   config: Record<string, unknown>,
   dimension: number,
 ): string | undefined {
+  if (method === "morris") {
+    if (dimension > MAXIMUM_MORRIS_DIMENSION) return "The Morris workspace supports at most 128 inputs.";
+    const parsed = morrisConfig.safeParse(config);
+    if (!parsed.success) return "Choose 4–100 whole Morris trajectories, 4–50 whole grid levels and a cutoff from 0% to 100%.";
+    const { maximum, trajectories } = morrisBudget(dimension, parsed.data.levels ?? 6, parsed.data.trajectories ?? undefined);
+    if (trajectories > maximum)
+      return `Use at most ${maximum} Morris trajectories for this dimension and grid.`;
+    return undefined;
+  }
   if (dimension > MAXIMUM_DESIGN_DIMENSION)
     return `${method === "pce" ? "Polynomial chaos" : "Sobol analysis"} is limited to 64 inputs. Use screening to reduce the model.`;
   if (method === "sobol") {

@@ -1,5 +1,6 @@
 import type { CustomSeriesRenderItem, EChartsOption } from "echarts";
 import { lazy, memo, Suspense, useState } from "react";
+import { reportEvidenceAnchor } from "@uncertaintycat/contracts";
 
 import type {
   AnalysisResult,
@@ -10,6 +11,8 @@ import type {
 
 import {
   finiteTableNumber,
+  parityDomain,
+  sobolConfidenceRows,
   TABLE_CHART_DEFINITIONS,
   tableColumnIndex,
   type TableChartDefinition,
@@ -88,7 +91,7 @@ export function wrapChartLabel(value: string, maximumLineLength = 16) {
   return lines.join("\n");
 }
 
-function Heatmap({ name, matrix }: { name: string; matrix: MatrixData }) {
+function Heatmap({ name, matrix, anchor }: { name: string; matrix: MatrixData; anchor: string }) {
   const values = matrix.values.flatMap((row, rowIndex) =>
     row.map((value, columnIndex) => [columnIndex, rowIndex, value] as [number, number, number | null]),
   );
@@ -144,10 +147,86 @@ function Heatmap({ name, matrix }: { name: string; matrix: MatrixData }) {
     series: [{ name, type: "heatmap", data: values, label: { show: matrix.row_labels.length <= 12 && matrix.column_labels.length <= 12, formatter: (params) => formatValue((params.value as unknown[])[2]) }, emphasis: { itemStyle: { shadowBlur: 8, shadowColor: "rgba(0,0,0,0.25)" } } }],
   };
   return (
-    <section className="plot-panel">
+    <section className="plot-panel" id={anchor}>
       <h4>{name.replaceAll("_", " ")}</h4>
       <Suspense fallback={<ChartLoading />}><EChart option={option} ariaLabel={`${name} heatmap with ${matrix.row_labels.length} rows and ${matrix.column_labels.length} columns; every input label is shown`} height={height} /></Suspense>
       <details className="chart-data-fallback"><summary>Exact heatmap values</summary><DataTable table={{ columns: ["Row", ...matrix.column_labels], rows: matrix.values.map((row, index) => [matrix.row_labels[index] ?? index, ...row]), row_count: matrix.values.length, truncated: false }} /></details>
+    </section>
+  );
+}
+
+function SobolConfidenceChart({ rows }: { rows: ReturnType<typeof sobolConfidenceRows> }) {
+  const dense = rows.length > 12;
+  const categories = rows.map((row) => row.input);
+  const groups = [
+    { key: "first" as const, name: "First order", color: "#248391", offset: -5 },
+    { key: "total" as const, name: "Total order", color: "#8660c5", offset: 5 },
+  ];
+  const option: EChartsOption = {
+    legend: { top: 8, left: 10, data: groups.map(({ name }) => name) },
+    toolbox: { top: 4, right: 8, feature: { saveAsImage: { title: "Export image" } } },
+    grid: { top: 52, left: 15, right: dense ? 44 : 20, bottom: 58, containLabel: true },
+    xAxis: {
+      type: "value",
+      name: "Variance share",
+      nameLocation: "middle",
+      nameGap: 32,
+      axisLabel: { formatter: formatValue },
+    },
+    yAxis: {
+      type: "category",
+      data: categories,
+      inverse: true,
+      axisLabel: { width: 96, overflow: "truncate" },
+    },
+    tooltip: {
+      trigger: "item",
+      confine: true,
+      renderMode: "richText",
+      formatter: (item) => {
+        if (Array.isArray(item)) return "";
+        const [label, estimate, lower, upper] = item.value as [number, number, number, number];
+        return `${categories[label]} · ${item.seriesName}\nEstimate: ${formatValue(estimate)}\nInterval: ${formatValue(lower)} to ${formatValue(upper)}`;
+      },
+    },
+    ...(dense ? {
+      dataZoom: [{ type: "slider" as const, yAxisIndex: 0, right: 5, width: 15, startValue: 0, endValue: 11 }],
+    } : {}),
+    series: groups.map(({ key, name, color, offset }) => ({
+      type: "custom",
+      name,
+      itemStyle: { color },
+      data: rows.map((row, index) => [index, row[key].estimate, row[key].lower, row[key].upper]),
+      encode: { x: [1, 2, 3], y: 0 },
+      clip: true,
+      renderItem: (_params, api) => {
+        const estimate = api.coord([api.value(1), api.value(0)]);
+        const lower = api.coord([api.value(2), api.value(0)])[0];
+        const upper = api.coord([api.value(3), api.value(0)])[0];
+        const [x, center] = estimate;
+        if (x === undefined || center === undefined || lower === undefined || upper === undefined)
+          return;
+        const y = center + offset;
+        return {
+          type: "group",
+          children: [
+            { type: "line", shape: { x1: lower, x2: upper, y1: y, y2: y }, style: { stroke: color, lineWidth: 2 } },
+            { type: "line", shape: { x1: lower, x2: lower, y1: y - 3, y2: y + 3 }, style: { stroke: color } },
+            { type: "line", shape: { x1: upper, x2: upper, y1: y - 3, y2: y + 3 }, style: { stroke: color } },
+            { type: "circle", shape: { cx: x, cy: y, r: 4 }, style: { fill: color } },
+          ],
+        };
+      },
+    })),
+  };
+  return (
+    <section className="plot-panel evidence-visual">
+      <h4>Sobol indices and confidence intervals</h4>
+      <p className="muted-copy">Dots show the estimates. Whiskers show the intervals reported by OpenTURNS. Exact values are in the Indices table.</p>
+      <Suspense fallback={<ChartLoading />}>
+        <EChart option={option} ariaLabel={`First-order and total-order Sobol estimates with confidence intervals for ${rows.length} inputs`}
+          height={Math.max(270, Math.min(rows.length, 12) * 30 + 118)} />
+      </Suspense>
     </section>
   );
 }
@@ -177,7 +256,7 @@ function TableChart({
         right: 4,
         feature: { dataZoom: {}, restore: {}, saveAsImage: { title: "Export image" } },
       },
-      grid: { top: 46, right: 124, bottom: 72, left: 104, containLabel: true },
+      grid: { top: 46, right: 36, bottom: 66, left: 57, containLabel: true },
       xAxis: {
         type: "value",
         name: definition.x,
@@ -199,7 +278,7 @@ function TableChart({
           data: points,
           symbolSize: 12,
           label: {
-            show: points.length <= 20,
+            show: points.length <= 8,
             position: "top",
             formatter: "{b}",
           },
@@ -230,8 +309,9 @@ function TableChart({
   if (!rows.length) return null;
   const categories = rows.map((row) => String(row[categoryIndex] ?? "Input"));
   const horizontal = categories.length > 8 || categories.some((item) => item.length > 18);
+  const dense = horizontal && categories.length > 15;
   const height = horizontal
-    ? Math.min(760, Math.max(360, categories.length * 31 + 150))
+    ? Math.max(360, Math.min(categories.length, 15) * 31 + 140)
     : 370;
   const series = definition.values.map((column, index) => ({
     name: column,
@@ -256,10 +336,13 @@ function TableChart({
     legend: { top: 8, left: 12, data: definition.values },
     toolbox: { top: 4, right: 8, feature: { restore: {}, saveAsImage: { title: "Export image" } } },
     grid: horizontal
-      ? { top: 52, right: 36, bottom: 42, left: 118, containLabel: true }
+      ? { top: 52, right: dense ? 50 : 30, bottom: 42, left: 14, containLabel: true }
       : { top: 52, right: 30, bottom: 74, left: 66, containLabel: true },
     xAxis: horizontal ? valueAxis : categoryAxis,
-    yAxis: horizontal ? categoryAxis : valueAxis,
+    yAxis: horizontal ? { ...categoryAxis, inverse: true } : valueAxis,
+    ...(dense ? {
+      dataZoom: [{ type: "slider" as const, yAxisIndex: 0, right: 7, width: 15, startValue: 0, endValue: 14 }],
+    } : {}),
     series,
   };
   return (
@@ -277,6 +360,10 @@ function TableChart({
 }
 
 function TableCharts({ result }: { result: AnalysisResult }) {
+  if (result.analysis_key === "sobol" && result.payload.tables.indices) {
+    const rows = sobolConfidenceRows(result.payload.tables.indices);
+    if (rows.length) return <SobolConfidenceChart rows={rows} />;
+  }
   const definitions = TABLE_CHART_DEFINITIONS[result.analysis_key] ?? [];
   return definitions.map((definition, index) => {
     const table = result.payload.tables[definition.table];
@@ -326,12 +413,12 @@ function OutputHistograms({ series }: { series: Record<string, SeriesData> }) {
       dataZoom: labels.length > 20
         ? [{ type: "inside" }, { type: "slider", bottom: 10, height: 22 }]
         : [{ type: "inside" }],
-      xAxis: { type: "category", data: labels, name: value.y_label ?? value.name, nameLocation: "middle", nameGap: 82, axisLabel: { interval: 0, rotate: 35, hideOverlap: false } },
+      xAxis: { type: "category", data: labels, name: value.y_label ?? value.name, nameLocation: "middle", nameGap: 72, axisLabel: { rotate: 30, hideOverlap: true } },
       yAxis: { type: "value", name: "Frequency", minInterval: 1 },
       series: [{ name: value.name, type: "bar", data: counts, barMaxWidth: 42 }],
     };
     return [
-      <section className="plot-panel evidence-visual" key={key}>
+      <section className="plot-panel evidence-visual" key={key} id={reportEvidenceAnchor("series", "monte_carlo", key)}>
         <h4>Output distribution · {value.name}</h4>
         <Suspense fallback={<ChartLoading />}>
           <EChart
@@ -359,15 +446,20 @@ function OutputHistograms({ series }: { series: Record<string, SeriesData> }) {
   });
 }
 
-function SeriesChart({ series }: { series: Record<string, SeriesData> }) {
+function SeriesChart({ analysis, series }: { analysis: string; series: Record<string, SeriesData> }) {
   const entries = Object.entries(series).map(([key, value]) => ({
     key,
     value,
-    points: value.x.map((x, index) => [Number(x), Number(value.y[index])] as [number, number]).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y)),
+    points: value.x.flatMap((item, index) => {
+      const x = finiteTableNumber(item);
+      const y = finiteTableNumber(value.y[index]);
+      return x === undefined || y === undefined ? [] : [[x, y] as [number, number]];
+    }),
   })).filter((entry) => entry.points.length > 0);
   if (!entries.length) return null;
-  const scatter = entries.every((entry) => /observed_vs_predicted/i.test(entry.key))
-    || (entries.length === 1 && /validation|scatter|qq/i.test(entries[0]!.key));
+  const isParity = entries.every((entry) => /^(validation|observed_vs_predicted.*)$/.test(entry.key));
+  const scatter = isParity || (entries.length === 1 && /scatter|qq/i.test(entries[0]!.key));
+  const domain = isParity ? parityDomain(entries.flatMap((entry) => entry.points)) : undefined;
   const pointCount = Math.max(...entries.map((entry) => entry.points.length));
   const lower = entries.find((entry) => /confidence.*lower|lower.*confidence/i.test(`${entry.key} ${entry.value.name}`));
   const upper = entries.find((entry) => /confidence.*upper|upper.*confidence/i.test(`${entry.key} ${entry.value.name}`));
@@ -375,6 +467,7 @@ function SeriesChart({ series }: { series: Record<string, SeriesData> }) {
     !scatter &&
     lower &&
     upper &&
+    lower.points.length > 1 &&
     lower.points.length === upper.points.length &&
     lower.points.every(([x], index) => x === upper.points[index]?.[0]);
   const visibleEntries = compatibleBand
@@ -434,33 +527,49 @@ function SeriesChart({ series }: { series: Record<string, SeriesData> }) {
         symbolSize: scatter ? 7 : 4,
         showSymbol: scatter || entry.points.length < 200,
         sampling: "lttb" as const,
-        ...(scatter ? { markLine: { symbol: ["none", "none"], data: [[{ coord: ["min", "min"] }, { coord: ["max", "max"] }]], lineStyle: { type: "dashed" as const, color: "#64748b" } } } : {}),
       }));
+  if (domain) {
+    const [minimum, maximum] = domain;
+    chartSeries.push({
+      name: "Exact agreement",
+      type: "line",
+      data: [[minimum, minimum], [maximum, maximum]],
+      showSymbol: false,
+      itemStyle: { color: "#8493aa" },
+      lineStyle: { type: "dashed", width: 1.5 },
+      tooltip: { show: false },
+      silent: true,
+      z: 1,
+    });
+  }
   const option: EChartsOption = {
-    tooltip: { trigger: scatter ? "item" : "axis" },
+    tooltip: { trigger: scatter ? "item" : "axis", confine: true, valueFormatter: formatValue },
     legend: {
       top: 8,
       left: 12,
       data: [
         ...visibleEntries.map((entry) => entry.value.name),
         ...(compatibleBand ? ["95% confidence band"] : []),
+        ...(domain ? ["Exact agreement"] : []),
       ],
     },
-    toolbox: { top: 4, right: 8, feature: { dataZoom: {}, restore: {}, saveAsImage: { title: "Export image" } } },
-    grid: { top: 64, right: 30, bottom: pointCount > 100 ? 116 : 66, left: 76, containLabel: true },
-    dataZoom: pointCount > 100
+    toolbox: { top: 4, right: 8, feature: { ...(isParity ? {} : { dataZoom: {}, restore: {} }), saveAsImage: { title: "Export image" } } },
+    grid: { top: 68, right: 20, bottom: !isParity && pointCount > 100 ? 106 : 64, left: 45, containLabel: true },
+    dataZoom: isParity ? [] : pointCount > 100
       ? [{ type: "inside" }, { type: "slider", bottom: 10, height: 22 }]
       : [{ type: "inside" }],
-    xAxis: { type: "value", name: entries[0]!.value.x_label ?? "x", nameLocation: "middle", nameGap: 38, scale: true },
-    yAxis: { type: "value", name: entries[0]!.value.y_label ?? "y", nameLocation: "middle", nameGap: 48, scale: true },
+    xAxis: { type: "value", name: entries[0]!.value.x_label ?? "x", nameLocation: "middle", nameGap: 34, scale: true, ...(domain ? { min: domain[0], max: domain[1] } : {}) },
+    yAxis: { type: "value", name: entries[0]!.value.y_label ?? "y", nameLocation: "middle", nameGap: 40, scale: true, ...(domain ? { min: domain[0], max: domain[1] } : {}) },
     series: chartSeries,
   };
   const maxRows = Math.max(...entries.map((entry) => entry.value.x.length));
   const rows = Array.from({ length: maxRows }, (_, index) => entries.flatMap((entry) => [tableValue(entry.value.x[index]), tableValue(entry.value.y[index])]));
   return (
     <section className="plot-panel">
-      <h4>{scatter ? "Observed versus predicted" : "Convergence and series"}</h4>
-      <Suspense fallback={<ChartLoading />}><EChart option={option} ariaLabel={scatter ? "Observed versus predicted validation scatter plot" : compatibleBand ? `Convergence chart with ${visibleEntries.length} estimate series and a shaded 95% confidence band` : `Interactive result chart with ${entries.length} series`} height={pointCount > 100 ? 400 : 360} /></Suspense>
+      {entries.map(({ key }) => <span key={key} className="chart-evidence-anchor" id={reportEvidenceAnchor("series", analysis, key)} />)}
+      <h4>{isParity ? "Observed versus predicted" : scatter ? "Sample comparison" : "Convergence and series"}</h4>
+      {isParity && <p className="muted-copy">Both axes use the same range. The dashed line marks exact agreement.</p>}
+      <Suspense fallback={<ChartLoading />}><EChart option={option} ariaLabel={isParity ? "Observed versus predicted chart with a diagonal for exact agreement" : compatibleBand ? `Convergence chart with ${visibleEntries.length} estimate series and a shaded 95% confidence band` : `Interactive result chart with ${entries.length} series`} height={pointCount > 100 ? 400 : 360} /></Suspense>
       <details className="chart-data-fallback"><summary>Exact chart data</summary><DataTable table={{ columns: entries.flatMap((entry) => [`${entry.value.name} · ${entry.value.x_label ?? "x"}`, `${entry.value.name} · ${entry.value.y_label ?? "y"}`]), rows, row_count: maxRows, truncated: false }} /></details>
     </section>
   );
@@ -472,13 +581,17 @@ export const ResultView = memo(function ResultView({ result }: { result: Analysi
   return (
     <div className="result-view">
       {result.warnings.length > 0 && <div className="warning-box"><strong>Review before interpretation</strong>{result.warnings.map((warning) => <p key={warning}>{warning}</p>)}</div>}
-      {metricEntries.length > 0 && <div className="metrics-grid">{metricEntries.map(([name, value]) => <div className="metric" key={name}><span>{name.replaceAll("_", " ")}</span><strong>{formatValue(value)}</strong></div>)}</div>}
+      {metricEntries.length > 0 && <div className="metrics-grid">{metricEntries.map(([name, value]) => <div className="metric" key={name} id={reportEvidenceAnchor("metric", result.analysis_key, name)}><span>{name.replaceAll("_", " ")}</span><strong>{formatValue(value)}</strong></div>)}</div>}
       <TableCharts result={result} />
       {hasSeries && result.analysis_key === "monte_carlo" && <OutputHistograms series={result.payload.series} />}
-      {hasSeries && result.analysis_key !== "monte_carlo" && <SeriesChart series={result.payload.series} />}
-      {Object.entries(result.payload.matrices).map(([name, matrix]) => <Heatmap key={name} name={name} matrix={matrix} />)}
-      {Object.entries(result.payload.tables).map(([name, table]) => <section className="result-block" key={name}><div className="block-heading"><h4>{name.replaceAll("_", " ")}</h4><span>{table.row_count.toLocaleString()} rows</span></div><DataTable table={table} /></section>)}
-      {Object.keys(result.payload.facts).length > 0 && <section className="facts"><h4>Grounded facts</h4><dl>{Object.entries(result.payload.facts).map(([name, value]) => <div key={name}><dt>{name.replaceAll(".", " · ").replaceAll("_", " ")}</dt><dd>{formatValue(value)}</dd></div>)}</dl></section>}
+      {hasSeries && result.analysis_key !== "monte_carlo" && <SeriesChart analysis={result.analysis_key} series={result.payload.series} />}
+      {Object.entries(result.payload.matrices).map(([name, matrix]) => <Heatmap key={name} name={name} matrix={matrix} anchor={reportEvidenceAnchor("matrix", result.analysis_key, name)} />)}
+      {Object.entries(result.payload.tables).map(([name, table]) => {
+        const anchor = reportEvidenceAnchor("table", result.analysis_key, name);
+        if (name === "samples") return <details className="result-block" key={name} id={anchor}><summary>Sample rows · {table.row_count.toLocaleString()} generated</summary><DataTable table={table} /></details>;
+        return <section className="result-block" key={name} id={anchor}><div className="block-heading"><h4>{name.replaceAll("_", " ")}</h4><span>{table.row_count.toLocaleString()} rows</span></div><DataTable table={table} /></section>;
+      })}
+      {Object.keys(result.payload.facts).length > 0 && <section className="facts"><h4>Grounded facts</h4><dl>{Object.entries(result.payload.facts).map(([name, value]) => <div key={name} id={reportEvidenceAnchor("fact", result.analysis_key, name)}><dt>{name.replaceAll(".", " · ").replaceAll("_", " ")}</dt><dd>{formatValue(value)}</dd></div>)}</dl></section>}
       {result.assumptions.length > 0 && <details className="assumptions"><summary>Method assumptions and provenance</summary><ul>{result.assumptions.map((item) => <li key={item}>{item}</li>)}</ul><p>OpenTURNS {result.openturns_version} · Core {result.uq_core_version} · Seed {result.seed} · {formatValue(result.runtime.duration_ms)} ms</p></details>}
     </div>
   );

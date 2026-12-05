@@ -38,6 +38,8 @@ reviewed and rebuilt as a new candidate before promotion.
 | Three-input PCE | Degree 3, 20 candidate terms, 256 training and 256 hold-out points |
 | 20-input PCE | Degree 2, 231 candidate terms, 462 training and 256 hold-out points |
 | 64-input PCE | Degree 1, 65 candidate terms, 256 training and 256 hold-out points |
+| One-input Morris | Nine distinct six-level trajectories, 18 evaluations |
+| 128-input Morris | Ten starting trajectories, 1,290 evaluations. The design envelope admits at most 30 |
 
 Saltelli design counts derive from OpenTURNS' generated A, B, and mixed blocks. The
 two-input special case reuses the mixed blocks to calculate the interaction. The base
@@ -55,8 +57,17 @@ streams. The hold-out score assesses the approximation on draws from the stated 
 law. Rare-event or safety-critical uses need error evidence in the relevant tails.
 [OpenTURNS functional chaos](https://openturns.github.io/openturns/1.28/user_manual/_generated/openturns.FunctionalChaosAlgorithm.html)
 
+OTMorris requires distinct trajectories. At a one-dimensional grid's zero starting point,
+only the increasing move is available. The other eligible starts allow either direction.
+For higher dimensions OTMorris enforces its own constructor limit, and the app additionally
+bounds the grid's total input cells. Source marginals are constructed once per column and
+used for the same probability-space quantile transform throughout the design. The exact
+trajectory count, cutoff and effects are retained. A derived version uses the retained
+input marginals from the direct source model and requires explicit fixed values.
+[OTMorris grid implementation](https://github.com/openturns/otmorris/blob/76e462b732535e7b119a8c1d2ca9457d4b323c45/lib/src/MorrisExperimentGrid.cxx)
+
 Resource oracles, acceptance boundaries, and benchmark references are retained in the
-[Sobol manifest](evidence/sobol.json) and [PCE manifest](evidence/pce.json). Both plugins
-advance to 2.1.0 and keep result schema 1.0.0. All 24 executable reference models passed
+[Sobol](evidence/sobol.json), [PCE](evidence/pce.json), and [Morris](evidence/morris.json) manifests.
+Sobol and PCE advance to 2.1.0 and Morris to 2.2.0, all with result schema 1.0.0. All 24 executable reference models passed
 on the upgraded pin. New 1.28 capabilities such as QuantileConfidence need a distinct
 user workflow and benchmark before being exposed.

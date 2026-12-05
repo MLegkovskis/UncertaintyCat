@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE_DIRECTORY = ROOT / "docs" / "openturns-sync" / "evidence"
 PLUGIN_DIRECTORY = ROOT / "uncertaintycat_core" / "plugins"
 PINNED_UPSTREAM_URL = re.compile(
-    r"^https://github\.com/openturns/openturns/(?:blob|commit)/[0-9a-f]{40}/?"
+    r"^https://github\.com/openturns/(?:openturns|otmorris)/(?:blob|commit)/[0-9a-f]{40}(?:/|$)"
 )
 PLUGIN_EXCLUSIONS = {"__init__.py", "base.py"}
 REQUIRED_SYNC_FILES = {

@@ -30,7 +30,7 @@ export function generationFailure(error: unknown) {
   const authenticationFailed = statusCode === 401 || statusCode === 403;
   const invalidRequest = statusCode === 400 || statusCode === 422;
   const invalidResponse =
-    /no object generated|schema|invalid brief|invalid model understanding/i.test(
+    /no object generated|no output generated|schema|invalid brief|invalid model understanding|report evidence verification/i.test(
       raw,
     );
   const diagnostic = timedOut

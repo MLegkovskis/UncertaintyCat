@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "2.0.0",
+  "pluginKey": "morris",
+  "pluginVersion": "2.2.0",
+  "resultSchemaVersion": "1.0.0",
+  "openturnsVersion": "1.28",
+  "upstreamEvidence": [
+    {
+      "kind": "implementation",
+      "url": "https://github.com/openturns/otmorris/blob/76e462b732535e7b119a8c1d2ca9457d4b323c45/lib/src/MorrisExperimentGrid.cxx"
+    },
+    {
+      "kind": "benchmark",
+      "url": "https://github.com/openturns/otmorris/blob/76e462b732535e7b119a8c1d2ca9457d4b323c45/python/test/t_Morris_std.py"
+    }
+  ],
+  "benchmarkTests": [
+    "tests/core/test_design_budgets.py::test_morris_recovers_uniform_linear_effects_and_retains_the_screening_rule"
+  ],
+  "applicabilityTests": [
+    "tests/core/test_plugins.py::test_morris_handles_unbounded_borehole_marginals_without_endpoint_nan"
+  ],
+  "resourceModel": {
+    "bounded": true,
+    "complexity": "O(trajectories * dimension^2) stored design cells plus bounded upstream uniqueness search",
+    "formula": "T <= min(100, floor(500000 / (d*(d+1))), grid_limit); rows = T*(d+1); grid_limit = 2*levels-3 for d=1, otherwise 2*(levels-1)**d",
+    "unit": "distinct trajectories, model-evaluation rows and input design cells",
+    "upstreamDerivation": "The grid starts at one of levels minus one coordinates along each axis, then moves one step in each dimension. In one dimension the zero starting coordinate has only one valid direction. The higher-dimensional upstream constructor imposes its own (lower) count limit.",
+    "independentOracleTest": "tests/core/test_design_budgets.py::test_morris_one_input_grid_admits_every_distinct_trajectory_and_rejects_next",
+    "boundaryTests": [
+      "tests/core/test_design_budgets.py::test_morris_one_input_grid_admits_every_distinct_trajectory_and_rejects_next",
+      "tests/core/test_design_budgets.py::test_morris_maximum_dimensional_budget_matches_generated_sample_and_rejects_excess"
+    ],
+    "auditAnswers": {
+      "hiddenLoopNesting": "OpenTURNS generates and deduplicates complete trajectories, trying at most 1000 additional attempts per requested trajectory. The app applies one marginal quantile per design cell and one source evaluation per row.",
+      "maximumConfiguration": "At 128 inputs and six levels 30 trajectories require 3,870 evaluations and 495,360 cells. The 31st would exceed 500,000 cells and is rejected before constructing the experiment.",
+      "uiMaximumDimension": "The 128-input default fits ten trajectories, 1,290 exact evaluations and 165,120 input cells. One input at six grid levels starts at the nine distinct trajectories available."
+    }
+  },
+  "interpretationBoundaries": [
+    "Mean absolute effects and dispersion are global screening diagnostics in the declared probability coordinates. They do not equal Sobol variance fractions.",
+    "The cutoff controls an initial review selection. Confirm every fixed value and test reduced-model decisions against the source model in the relevant domain."
+  ],
+  "uiTests": [
+    "apps/web/src/analysisConfig.test.ts#matches feasible Morris grids at one input and at the maximum dimension"
+  ]
+}

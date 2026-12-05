@@ -22,6 +22,37 @@ export type TableChartDefinition =
   | TableBarChartDefinition
   | TableScatterChartDefinition;
 
+export function parityDomain(points: readonly (readonly [number, number])[]) {
+  let minimum = Infinity;
+  let maximum = -Infinity;
+  for (const [observed, predicted] of points) {
+    minimum = Math.min(minimum, observed, predicted);
+    maximum = Math.max(maximum, observed, predicted);
+  }
+  if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) return undefined;
+  const padding = (maximum - minimum) * 0.05 || Math.max(Math.abs(minimum) * 0.05, 1e-12);
+  const lower = minimum - padding;
+  const upper = maximum + padding;
+  return [Number.isFinite(lower) ? lower : minimum, Number.isFinite(upper) ? upper : maximum] as const;
+}
+
+export function sobolConfidenceRows(table: TableData) {
+  const columns = ["Variable", "First Order", "First Lower", "First Upper", "Total Order", "Total Lower", "Total Upper"];
+  const indices = columns.map((name) => tableColumnIndex(table, name));
+  if (indices.some((index) => index < 0)) return [];
+  return table.rows.flatMap((row) => {
+    const values = indices.slice(1).map((index) => finiteTableNumber(row[index]));
+    const [first, firstLower, firstUpper, total, totalLower, totalUpper] = values;
+    if (first === undefined || firstLower === undefined || firstUpper === undefined ||
+        total === undefined || totalLower === undefined || totalUpper === undefined) return [];
+    return [{
+      input: String(row[indices[0]!] ?? "Input"),
+      first: { estimate: first, lower: firstLower, upper: firstUpper },
+      total: { estimate: total, lower: totalLower, upper: totalUpper },
+    }];
+  });
+}
+
 export const TABLE_CHART_DEFINITIONS: Readonly<
   Record<string, readonly TableChartDefinition[]>
 > = {
@@ -143,7 +174,7 @@ export const ANALYSIS_VISUALIZATION_STRATEGY = {
   morris: "effect scatter",
   pce: "validation scatter and sensitivity bar chart",
   reliability: "importance bar chart or probability convergence series",
-  sobol: "sensitivity bar chart and interaction heatmap",
+  sobol: "index confidence intervals and optional interaction heatmap",
   target_hsic: "target-association bar chart",
   taylor: "importance bar chart",
 } as const;
