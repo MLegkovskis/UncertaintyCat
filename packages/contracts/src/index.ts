@@ -4,6 +4,7 @@ import type { CalibrationValidation, CreateCalibratedModel } from "./calibration
 import type { ComparisonSettings, ComparisonSummary, ModelComparison, ProjectModelEvidence } from "./model-comparison";
 
 export * from "./model-comparison";
+export * from "./experiment-designs";
 
 export {
   calibrationValidationSchema,

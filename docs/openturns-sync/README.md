@@ -99,11 +99,13 @@ Queueing, persistence, exports, sharing, and report chat already consume the gen
 
 ### Current capability inventory
 
-At this checkpoint the application has 15 plugins:
+At this checkpoint the application has 17 plugins.
 
 | Key | Capability | Important boundary |
 | --- | --- | --- |
 | `monte_carlo` | input propagation and output statistics | bounded inline samples |
+| `quantile_confidence` | IID sample planning and exact order-statistic bounds for an output quantile | model-conditional binomial coverage and bounded evaluations |
+| `space_filling_design` | reusable Latin hypercube and shifted Sobol input designs | continuous independent marginals and exact retained coordinates |
 | `eda` | summaries and input/output correlation matrices | descriptive, not causal |
 | `correlation` | Pearson, Spearman, partial, and regression effects | association is not variance attribution |
 | `ancova` | physical and correlation-driven first-order variance contributions | dependent continuous inputs; validated PCE approximation |
@@ -121,6 +123,12 @@ At this checkpoint the application has 15 plugins:
 
 Historical Streamlit source is preserved on `main_bk_2026_Aug`. It is
 not part of the root dependency, test, package, or deployment graphs.
+
+### 2026-12-05 quantile and input design review
+
+OpenTURNS 1.28 supplies both newly admitted methods. Read the
+[cycle record](2026-12-05-quantile-confidence-and-input-design.md) for the design choices, ranked
+upstream candidates, and independent resource and scientific benchmarks.
 
 ### 2026-08-28 global HSIC resource and progress hardening
 

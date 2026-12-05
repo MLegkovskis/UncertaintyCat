@@ -149,6 +149,7 @@ describe("authenticated application boundary", () => {
     "/api/v1/operator/reports/run-id",
     "/api/v1/runs",
     "/api/v1/reports/report-id",
+    "/api/v1/reports/report-id/export?format=input-design&task=task-id",
     "/api/v1/shared-reports/share-token",
     "/api/v1/model-versions/model-id/calibration-validation",
     "/api/v1/projects/project-id/model-evidence",

@@ -1,10 +1,17 @@
 import {
   boundedSubsetConfigSchema,
   designConfigurationError,
+  experimentConfigurationError,
+  experimentModelError,
+  INPUT_DESIGN_DEFAULTS,
+  inputDesignPointLimit,
   morrisBudget,
   pceBudget,
+  QUANTILE_CONFIDENCE_DEFAULTS,
+  quantileSampleLimit,
   sobolBudget,
   starterPceDegree,
+  type ModelMetadata,
 } from "@uncertaintycat/contracts";
 import { describe, expect, it } from "vitest";
 
@@ -39,6 +46,31 @@ function assessedLimits(capability: "hsic" | "target_hsic", maximum: number) {
 }
 
 describe("analysis request defaults", () => {
+  it("bounds quantile samples at the maximum dimension while admitting automatic planning", () => {
+    expect(QUANTILE_CONFIDENCE_DEFAULTS).toMatchObject({ probability: 0.99, confidence: 0.95, bound: "upper" });
+    expect(quantileSampleLimit(128, 1)).toBe(3875);
+    expect(experimentConfigurationError("quantile_confidence", QUANTILE_CONFIDENCE_DEFAULTS, 128, 1)).toBeUndefined();
+    expect(experimentConfigurationError("quantile_confidence", { sample_size: 3875 }, 128, 1)).toBeUndefined();
+    expect(experimentConfigurationError("quantile_confidence", { sample_size: 3876 }, 128, 1)).toContain("3,875");
+    expect(experimentConfigurationError("quantile_confidence", { plan_only: true, sample_size: 299 }, 128, 1)).toContain("without a fixed sample size");
+    expect(experimentConfigurationError("quantile_confidence", {}, 128, 2, [1])).toBeUndefined();
+    expect(experimentConfigurationError("quantile_confidence", {}, 128, 2, [2])).toContain("existing output");
+  });
+
+  it("keeps the LHS and shifted Sobol design defaults usable at 128 inputs", () => {
+    expect(inputDesignPointLimit(1)).toBe(256);
+    expect(inputDesignPointLimit(128)).toBe(128);
+    expect(experimentConfigurationError("space_filling_design", INPUT_DESIGN_DEFAULTS, 128, 1)).toBeUndefined();
+    expect(experimentConfigurationError("space_filling_design", { ...INPUT_DESIGN_DEFAULTS, method: "sobol" }, 128, 1)).toBeUndefined();
+    expect(experimentConfigurationError("space_filling_design", { sample_size: 129 }, 128, 1)).toContain("at most 128");
+    expect(experimentConfigurationError("space_filling_design", { method: "sobol", sample_size: 127 }, 128, 1)).toContain("power-of-two");
+    expect(experimentConfigurationError("space_filling_design", {}, 128, 1, [0])).toContain("no output target");
+    const model = { input_dimension: 128, output_dimension: 1, dependent_inputs: true } as ModelMetadata;
+    expect(experimentModelError("space_filling_design", model, false)).toContain("independent inputs");
+    expect(experimentModelError("quantile_confidence", model, false)).toBeUndefined();
+    expect(experimentModelError("quantile_confidence", model, true)).toContain("direct model");
+  });
+
   it("matches feasible Morris grids at one input and at the maximum dimension", () => {
     expect(morrisBudget(1, 6)).toEqual({ maximum: 9, trajectories: 9, evaluations: 18 });
     expect(designConfigurationError("morris", { trajectories: 10 }, 1)).toMatch(/at most 9/);

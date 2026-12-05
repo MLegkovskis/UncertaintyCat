@@ -1,6 +1,8 @@
 // Display labels only. Applicability and numerical metadata remain catalog-owned.
 const analysisNames: Record<string, string> = {
   monte_carlo: "Uncertainty Propagation",
+  quantile_confidence: "Output Quantile Confidence",
+  space_filling_design: "Space-filling Input Design",
   eda: "Exploratory Data Analysis",
   convergence: "Expectation Convergence",
   correlation: "Correlation Analysis",

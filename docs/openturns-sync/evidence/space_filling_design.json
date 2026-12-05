@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "2.0.0",
+  "pluginKey": "space_filling_design",
+  "pluginVersion": "1.0.0",
+  "resultSchemaVersion": "1.0.0",
+  "openturnsVersion": "1.28",
+  "upstreamEvidence": [
+    {
+      "kind": "implementation",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/lib/src/Uncertainty/Algorithm/WeightedExperiments/LHSExperiment.cxx"
+    },
+    {
+      "kind": "implementation",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/lib/src/Uncertainty/Algorithm/WeightedExperiments/LowDiscrepancyExperiment.cxx"
+    },
+    {
+      "kind": "benchmark",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/python/test/t_SobolSequence_std.py"
+    },
+    {
+      "kind": "benchmark",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/python/test/t_LHSExperiment_std.py"
+    }
+  ],
+  "benchmarkTests": [
+    "tests/core/test_experiment_designs.py::test_design_stratifies_known_marginals_and_repeats_its_seed",
+    "tests/core/test_experiment_designs.py::test_design_csv_replays_the_exact_coordinates_in_a_saved_reduction_comparison"
+  ],
+  "applicabilityTests": [
+    "tests/core/test_experiment_designs.py::test_design_assessment_and_execution_reject_unsupported_marginals"
+  ],
+  "resourceModel": {
+    "bounded": true,
+    "complexity": "O(n * d) stored and generated coordinates for either design, with a bounded Sobol direction setup",
+    "formula": "d <= 128; 16 <= n <= min(256, floor(16384 / d)); shifted Sobol uses a power of two and generates n plus at most n-1 skipped rows",
+    "unit": "retained operating points and physical input coordinates",
+    "upstreamDerivation": "LHS shuffles strata for each coordinate and applies a distribution transformation to one sample. Shifted Sobol aligns to the next complete dyadic block and lets LowDiscrepancyExperiment apply one randomized coordinate shift and the probability transformation.",
+    "independentOracleTest": "tests/core/test_experiment_designs.py::test_design_resource_boundary_and_default_at_128_inputs",
+    "boundaryTests": [
+      "tests/core/test_experiment_designs.py::test_design_resource_boundary_and_default_at_128_inputs",
+      "tests/core/test_experiment_designs.py::test_design_stratifies_known_marginals_and_repeats_its_seed"
+    ],
+    "auditAnswers": {
+      "hiddenLoopNesting": "The LHS shuffling, per-coordinate shift, and marginal transforms traverse a bounded rectangular input design. The shifted sequence can generate at most one extra block of transient rows. The analysis evaluates zero design points.",
+      "maximumConfiguration": "A report retains at most 256 rows and 16,384 finite cells. The largest temporary shifted sequence has fewer than 32,768 cells and the exact retained CSV fits the comparison point cap.",
+      "uiMaximumDimension": "At 128 inputs both methods default to 128 points and 16,384 retained cells. A 129th point exceeds the cell budget and is rejected before allocation."
+    }
+  },
+  "interpretationBoundaries": [
+    "Independent continuous marginals define the target probability coordinates. A physical-coordinate projection can concentrate where the input distributions place mass.",
+    "The randomized coordinate construction couples the rows by design. Coverage claims requiring IID observations use a separate independent sample."
+  ],
+  "uiTests": [
+    "apps/web/src/analysisConfig.test.ts#keeps the LHS and shifted Sobol design defaults usable at 128 inputs"
+  ]
+}

@@ -16,8 +16,10 @@ from uncertaintycat_core.plugins.hsic import plugin as hsic_plugin
 from uncertaintycat_core.plugins.monte_carlo import plugin as monte_carlo_plugin
 from uncertaintycat_core.plugins.morris import plugin as morris_plugin
 from uncertaintycat_core.plugins.pce import plugin as pce_plugin
+from uncertaintycat_core.plugins.quantile_confidence import plugin as quantile_confidence_plugin
 from uncertaintycat_core.plugins.reliability import plugin as reliability_plugin
 from uncertaintycat_core.plugins.sobol import plugin as sobol_plugin
+from uncertaintycat_core.plugins.space_filling_design import plugin as space_filling_design_plugin
 from uncertaintycat_core.plugins.target_hsic import plugin as target_hsic_plugin
 from uncertaintycat_core.plugins.taylor import plugin as taylor_plugin
 
@@ -25,6 +27,7 @@ _PLUGINS: dict[str, AnalysisPlugin] = {
     plugin.key: plugin
     for plugin in (
         monte_carlo_plugin,
+        quantile_confidence_plugin,
         eda_plugin,
         correlation_plugin,
         ancova_plugin,
@@ -35,6 +38,7 @@ _PLUGINS: dict[str, AnalysisPlugin] = {
         taylor_plugin,
         morris_plugin,
         convergence_plugin,
+        space_filling_design_plugin,
         reliability_plugin,
         pce_plugin,
         gpr_plugin,

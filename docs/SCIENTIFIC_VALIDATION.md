@@ -12,6 +12,13 @@ The reviewed runtime pins are OpenTURNS `1.28` and OTMorris `0.21`. The
 cross-version evidence, and compatibility decisions. Results retain the engine that executed
 the analysis. Exact reruns require the recorded engine, core and plugin versions.
 
+The [quantile and input design review](openturns-sync/2026-12-05-quantile-confidence-and-input-design.md)
+records the exact-coverage and space-filling additions on the same engine pin. The quantile benchmark
+checks bounds against independently sorted values and sums binomial mass between the retained ranks.
+At 128 inputs and one output the evaluation budget admits 3,875 rows and rejects the next row.
+The input design test independently counts probability strata and verifies exact CSV replay on the same
+full/reduced operating points. At 128 inputs the 128-point default saturates the retained-cell limit.
+
 ## Current automated evidence
 
 The test suite covers:

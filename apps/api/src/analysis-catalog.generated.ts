@@ -53,6 +53,89 @@ export const ANALYSIS_CATALOG: AnalysisCatalogEntry[] = [
     }
   },
   {
+    "key": "quantile_confidence",
+    "version": "1.0.0",
+    "result_schema_version": "1.0.0",
+    "name": "Output Quantile Confidence",
+    "category": "Propagation",
+    "description": "Plan independent simulations or estimate confidence bounds for an output percentile.",
+    "assumptions": [
+      "Rows are independent draws from the declared joint input distribution.",
+      "Binomial coverage applies to the population quantile. It is exact for continuous responses and conservative at atoms.",
+      "Coverage describes repeated sampling under this model. Model error and uncertain input distributions are outside this bound."
+    ],
+    "supports_dependent_inputs": true,
+    "requires_dependent_inputs": false,
+    "supports_multi_output": false,
+    "resource_class": "standard",
+    "config_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "probability": {
+          "default": 0.99,
+          "maximum": 0.9999,
+          "minimum": 0.0001,
+          "title": "Probability",
+          "type": "number"
+        },
+        "confidence": {
+          "default": 0.95,
+          "maximum": 0.9999,
+          "minimum": 0.5,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "bound": {
+          "default": "upper",
+          "enum": [
+            "upper",
+            "lower",
+            "two_sided"
+          ],
+          "title": "Bound",
+          "type": "string"
+        },
+        "sample_size": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample Size"
+        },
+        "plan_only": {
+          "default": false,
+          "title": "Plan Only",
+          "type": "boolean"
+        },
+        "seed": {
+          "default": 42,
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "output_targets": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 1,
+          "title": "Output Targets",
+          "type": "array"
+        }
+      },
+      "title": "QuantileConfidenceConfig",
+      "type": "object"
+    }
+  },
+  {
     "key": "eda",
     "version": "2.0.0",
     "result_schema_version": "1.0.0",
@@ -613,6 +696,52 @@ export const ANALYSIS_CATALOG: AnalysisCatalogEntry[] = [
         }
       },
       "title": "ConvergenceConfig",
+      "type": "object"
+    }
+  },
+  {
+    "key": "space_filling_design",
+    "version": "1.0.0",
+    "result_schema_version": "1.0.0",
+    "name": "Space-filling Input Design",
+    "category": "Design",
+    "description": "Create and export operating points using a randomized Latin hypercube or a shifted Sobol sequence.",
+    "assumptions": [
+      "The design covers probability coordinates for continuous independent input marginals.",
+      "Each row is an input point. Use separate IID sampling for inference that requires independent rows."
+    ],
+    "supports_dependent_inputs": false,
+    "requires_dependent_inputs": false,
+    "supports_multi_output": true,
+    "resource_class": "lite",
+    "config_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "default": "lhs",
+          "enum": [
+            "lhs",
+            "sobol"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "sample_size": {
+          "default": 128,
+          "maximum": 256,
+          "minimum": 16,
+          "title": "Sample Size",
+          "type": "integer"
+        },
+        "seed": {
+          "default": 42,
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        }
+      },
+      "title": "SpaceFillingDesignConfig",
       "type": "object"
     }
   },

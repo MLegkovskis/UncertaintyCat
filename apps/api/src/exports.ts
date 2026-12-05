@@ -8,7 +8,7 @@ function csvCell(value: unknown): string {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-function csv(columns: string[], rows: unknown[][]): Uint8Array {
+export function encodeCsv(columns: string[], rows: unknown[][]): Uint8Array {
   return strToU8(
     [columns, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") +
       "\r\n",
@@ -56,13 +56,13 @@ export function createReportBundle(
     files[`results/${prefix}.json`] = strToU8(JSON.stringify(task, null, 2));
     if (!task.result) return;
     Object.entries(task.result.payload.tables).forEach(([name, table]) => {
-      files[`tables/${prefix}--${slug(name)}.csv`] = csv(
+      files[`tables/${prefix}--${slug(name)}.csv`] = encodeCsv(
         table.columns,
         table.rows,
       );
     });
     Object.entries(task.result.payload.matrices).forEach(([name, matrix]) => {
-      files[`matrices/${prefix}--${slug(name)}.csv`] = csv(
+      files[`matrices/${prefix}--${slug(name)}.csv`] = encodeCsv(
         ["row", ...matrix.column_labels],
         matrix.values.map((row, index) => [
           matrix.row_labels[index] ?? index,
@@ -71,7 +71,7 @@ export function createReportBundle(
       );
     });
     Object.entries(task.result.payload.series).forEach(([name, series]) => {
-      files[`series/${prefix}--${slug(name)}.csv`] = csv(
+      files[`series/${prefix}--${slug(name)}.csv`] = encodeCsv(
         [series.x_label ?? "x", series.y_label ?? "y"],
         series.x.map((x, index) => [x, series.y[index] ?? null]),
       );

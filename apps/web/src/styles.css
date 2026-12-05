@@ -938,6 +938,10 @@ code {
 .sobol-settings + p {
   margin: 0;
 }
+.experiment-settings > :is(h4, p) {
+  flex-basis: 100%;
+  margin: 0;
+}
 .hsic-method-comparison {
   display: grid;
   gap: 12px;

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "2.0.0",
+  "pluginKey": "quantile_confidence",
+  "pluginVersion": "1.0.0",
+  "resultSchemaVersion": "1.0.0",
+  "openturnsVersion": "1.28",
+  "upstreamEvidence": [
+    {
+      "kind": "implementation",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/lib/src/Uncertainty/Algorithm/Simulation/QuantileConfidence.cxx"
+    },
+    {
+      "kind": "benchmark",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/validation/src/ValidQuantileConfidence.py"
+    }
+  ],
+  "benchmarkTests": [
+    "tests/core/test_experiment_designs.py::test_quantile_ranks_and_coverage_against_independent_binomial_sum",
+    "tests/core/test_experiment_designs.py::test_two_sided_quantile_certifies_finite_bounds_at_upstream_rank_boundary"
+  ],
+  "applicabilityTests": [
+    "tests/core/test_experiment_designs.py::test_quantile_accepts_dependent_inputs_and_discrete_responses"
+  ],
+  "resourceModel": {
+    "bounded": true,
+    "complexity": "O(n * (d + o)) sample cells, O(n log n) output sort, and at most n upstream candidate iterations for the two-sided rank search",
+    "formula": "d <= 128; n <= min(10000, floor(500000 / (d + o))); planning calls only OpenTURNS minimum-size routines after preflight",
+    "unit": "analysis evaluation rows and input-plus-output sample cells",
+    "upstreamDerivation": "Use the upstream minimum and exact finite-sample rank routines before generating any analysis row. The two-sided search increases the first rank on each iteration. The selected output is sorted once for bound extraction and display.",
+    "independentOracleTest": "tests/core/test_experiment_designs.py::test_quantile_resource_boundary_and_default_at_128_inputs",
+    "boundaryTests": [
+      "tests/core/test_experiment_designs.py::test_quantile_resource_boundary_and_default_at_128_inputs",
+      "tests/core/test_experiment_designs.py::test_quantile_minimum_plan_rejects_insufficient_samples_and_can_exceed_run_budget"
+    ],
+    "auditAnswers": {
+      "hiddenLoopNesting": "One upstream joint draw and batch evaluation retain the inputs and all outputs. One output is sorted. Each bilateral candidate makes binomial CDF or quantile queries. The display retains at most 259 order statistics including both bounds.",
+      "maximumConfiguration": "An estimate uses at most 10,000 rows and 500,000 input-plus-output cells. At 128 inputs and one output the largest allowed run has 3,875 rows and 499,875 cells. The next row exceeds the budget.",
+      "uiMaximumDimension": "The 99th-percentile upper bound at 95 percent confidence defaults to 299 evaluations at 128 inputs and one output, using 38,571 sample cells. Planning a more extreme bound can report a requirement beyond the estimate budget."
+    }
+  },
+  "interpretationBoundaries": [
+    "Confidence concerns the population quantile and repeated IID simulation batches. Physical inputs may be dependent within each row.",
+    "Binomial coverage is exact under a continuous response and conservative at atoms. It conditions on the declared input law and deterministic model."
+  ],
+  "uiTests": [
+    "apps/web/src/analysisConfig.test.ts#bounds quantile samples at the maximum dimension while admitting automatic planning"
+  ]
+}

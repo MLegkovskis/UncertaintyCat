@@ -8,6 +8,7 @@ import type {
   SeriesData,
   TableData,
 } from "@uncertaintycat/contracts";
+import { InputDesignPlot } from "./InputDesignPlot";
 
 import {
   finiteTableNumber,
@@ -447,7 +448,11 @@ function OutputHistograms({ series }: { series: Record<string, SeriesData> }) {
   });
 }
 
-function SeriesChart({ analysis, series }: { analysis: string; series: Record<string, SeriesData> }) {
+function SeriesChart({ analysis, series, metrics }: {
+  analysis: string;
+  series: Record<string, SeriesData>;
+  metrics: AnalysisResult["payload"]["metrics"];
+}) {
   const entries = Object.entries(series).map(([key, value]) => ({
     key,
     value,
@@ -459,6 +464,11 @@ function SeriesChart({ analysis, series }: { analysis: string; series: Record<st
   })).filter((entry) => entry.points.length > 0);
   if (!entries.length) return null;
   const isParity = entries.every((entry) => /^(validation|observed_vs_predicted.*)$/.test(entry.key));
+  const isQuantile = analysis === "quantile_confidence";
+  const quantileBounds = isQuantile ? [
+    { name: "Lower bound", xAxis: metrics.lower_bound },
+    { name: "Upper bound", xAxis: metrics.upper_bound },
+  ].flatMap(({ name, xAxis }) => typeof xAxis === "number" ? [{ name, xAxis }] : []) : [];
   const scatter = isParity || (entries.length === 1 && /scatter|qq/i.test(entries[0]!.key));
   const domain = isParity ? parityDomain(entries.flatMap((entry) => entry.points)) : undefined;
   const pointCount = Math.max(...entries.map((entry) => entry.points.length));
@@ -528,6 +538,13 @@ function SeriesChart({ analysis, series }: { analysis: string; series: Record<st
         symbolSize: scatter ? 7 : 4,
         showSymbol: scatter || entry.points.length < 200,
         sampling: "lttb" as const,
+        ...(quantileBounds.length ? { markLine: {
+          silent: true,
+          symbol: "none",
+          label: { formatter: "{b}", position: "insideEndTop" as const },
+          lineStyle: { type: "dashed" as const },
+          data: quantileBounds,
+        } } : {}),
       }));
   if (domain) {
     const [minimum, maximum] = domain;
@@ -560,7 +577,7 @@ function SeriesChart({ analysis, series }: { analysis: string; series: Record<st
       ? [{ type: "inside" }, { type: "slider", bottom: 10, height: 22 }]
       : [{ type: "inside" }],
     xAxis: { type: "value", name: entries[0]!.value.x_label ?? "x", nameLocation: "middle", nameGap: 34, scale: true, ...(domain ? { min: domain[0], max: domain[1] } : {}) },
-    yAxis: { type: "value", name: entries[0]!.value.y_label ?? "y", nameLocation: "middle", nameGap: 40, scale: true, ...(domain ? { min: domain[0], max: domain[1] } : {}) },
+    yAxis: { type: "value", name: entries[0]!.value.y_label ?? "y", nameLocation: "middle", nameGap: 40, scale: true, ...(domain ? { min: domain[0], max: domain[1] } : isQuantile ? { min: 0, max: 1 } : {}) },
     series: chartSeries,
   };
   const maxRows = Math.max(...entries.map((entry) => entry.value.x.length));
@@ -568,9 +585,10 @@ function SeriesChart({ analysis, series }: { analysis: string; series: Record<st
   return (
     <section className="plot-panel">
       {entries.map(({ key }) => <span key={key} className="chart-evidence-anchor" id={reportEvidenceAnchor("series", analysis, key)} />)}
-      <h4>{isParity ? "Observed versus predicted" : scatter ? "Sample comparison" : "Convergence and series"}</h4>
+      <h4>{isQuantile ? "Quantile confidence evidence" : isParity ? "Observed versus predicted" : scatter ? "Sample comparison" : "Convergence and series"}</h4>
+      {isQuantile && <p className="muted-copy">The plot shows selected order statistics. Dashed lines mark the finite confidence bounds.</p>}
       {isParity && <p className="muted-copy">Both axes use the same range. The dashed line marks exact agreement.</p>}
-      <Suspense fallback={<ChartLoading />}><EChart option={option} ariaLabel={isParity ? "Observed versus predicted chart with a diagonal for exact agreement" : compatibleBand ? `Convergence chart with ${visibleEntries.length} estimate series and a shaded 95% confidence band` : `Interactive result chart with ${entries.length} series`} height={pointCount > 100 ? 400 : 360} /></Suspense>
+      <Suspense fallback={<ChartLoading />}><EChart option={option} ariaLabel={isQuantile ? "Cumulative sample fractions at selected output values with quantile confidence bounds" : isParity ? "Observed versus predicted chart with a diagonal for exact agreement" : compatibleBand ? `Convergence chart with ${visibleEntries.length} estimate series and a shaded 95% confidence band` : `Interactive result chart with ${entries.length} series`} height={pointCount > 100 ? 400 : 360} /></Suspense>
       <details className="chart-data-fallback"><summary>Exact chart data</summary><DataTable table={{ columns: entries.flatMap((entry) => [`${entry.value.name} · ${entry.value.x_label ?? "x"}`, `${entry.value.name} · ${entry.value.y_label ?? "y"}`]), rows, row_count: maxRows, truncated: false }} /></details>
     </section>
   );
@@ -585,7 +603,9 @@ export const ResultView = memo(function ResultView({ result }: { result: Analysi
       {metricEntries.length > 0 && <div className="metrics-grid">{metricEntries.map(([name, value]) => <div className="metric" key={name} id={reportEvidenceAnchor("metric", result.analysis_key, name)}><span>{name.replaceAll("_", " ")}</span><strong>{formatValue(value)}</strong></div>)}</div>}
       <TableCharts result={result} />
       {hasSeries && result.analysis_key === "monte_carlo" && <OutputHistograms series={result.payload.series} />}
-      {hasSeries && result.analysis_key !== "monte_carlo" && <SeriesChart analysis={result.analysis_key} series={result.payload.series} />}
+      {hasSeries && result.analysis_key !== "monte_carlo" && <SeriesChart analysis={result.analysis_key} series={result.payload.series} metrics={result.payload.metrics} />}
+      {result.analysis_key === "space_filling_design" && result.payload.tables.input_design &&
+        <InputDesignPlot table={result.payload.tables.input_design} />}
       {Object.entries(result.payload.matrices).map(([name, matrix]) => <Heatmap
         key={name} name={name} matrix={matrix} anchor={reportEvidenceAnchor("matrix", result.analysis_key, name)}
         {...(result.analysis_key === "sobol" && name === "second_order"
@@ -594,6 +614,7 @@ export const ResultView = memo(function ResultView({ result }: { result: Analysi
       />)}
       {Object.entries(result.payload.tables).map(([name, table]) => {
         const anchor = reportEvidenceAnchor("table", result.analysis_key, name);
+        if (name === "input_design") return <details className="result-block" key={name} id={anchor}><summary>Input coordinates · {table.row_count.toLocaleString()} retained rows</summary><DataTable table={table} /></details>;
         if (name === "samples") return <details className="result-block" key={name} id={anchor}><summary>Sample rows · {table.row_count.toLocaleString()} generated</summary><DataTable table={table} /></details>;
         return <section className="result-block" key={name} id={anchor}><div className="block-heading"><h4>{name.replaceAll("_", " ")}</h4><span>{table.row_count.toLocaleString()} rows</span></div><DataTable table={table} /></section>;
       })}

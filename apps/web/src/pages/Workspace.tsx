@@ -4,14 +4,23 @@ import CodeMirror from "@uiw/react-codemirror";
 import type {
   AnalysisCatalogEntry,
   ExampleCatalogEntry,
+  InputDesignConfig,
   ModelVersion,
+  QuantileConfidenceConfig,
 } from "@uncertaintycat/contracts";
 import {
   boundedSubsetConfigSchema,
   designConfigurationError,
+  experimentConfigurationError,
+  experimentModelError,
+  INPUT_DESIGN_DEFAULTS,
+  inputDesignPointLimit,
+  isExperimentAnalysis,
   MAXIMUM_DESIGN_DIMENSION,
   MAXIMUM_SOBOL_INTERACTION_DIMENSION,
   MINIMUM_SOBOL_BASE_SIZE,
+  QUANTILE_CONFIDENCE_DEFAULTS,
+  quantileSampleLimit,
   sobolBudget,
   subsetSamplingIncompatibility,
 } from "@uncertaintycat/contracts";
@@ -43,6 +52,7 @@ import {
 
 import { ANALYSIS_DEFAULTS, analysisConfig, type ReliabilityMethod } from "../analysisConfig";
 import { api } from "../api";
+import { InputDesignSettings, QuantileSettings } from "../components/ExperimentSettings";
 import { ProjectNav } from "../components/ProjectNav";
 import {
   buildSymbolicModel,
@@ -71,11 +81,14 @@ const SCALAR_ANALYSES = new Set([
   "taylor",
   "convergence",
   "reliability",
+  "quantile_confidence",
 ]);
+const PROPAGATION_ANALYSES = new Set(["monte_carlo", "quantile_confidence", "eda", "convergence", "space_filling_design"]);
 
 function analysisIncompatibility(
   analysis: AnalysisCatalogEntry,
   model: ModelVersion | undefined,
+  useSurrogate: boolean,
 ) {
   if (!model) return undefined;
   if (analysis.key === "sobol" && model.metadata.input_dimension > MAXIMUM_DESIGN_DIMENSION)
@@ -89,6 +102,8 @@ function analysisIncompatibility(
       "Incompatible with this validated model"
     );
   }
+  if (isExperimentAnalysis(analysis.key))
+    return experimentModelError(analysis.key, model.metadata, useSurrogate);
   const dependent = Boolean(model.metadata.dependent_inputs);
   if (analysis.requires_dependent_inputs && !dependent) {
     return "Requires a dependent input copula";
@@ -100,6 +115,7 @@ function analysisIncompatibility(
 }
 
 function analysisBudgetGuidance(key: string, sampleSize: number, model: ModelVersion) {
+  if (isExperimentAnalysis(key)) return undefined;
   if (!Number.isInteger(sampleSize) || sampleSize < 64 || sampleSize > 20_000) return undefined;
   const count = (value: number) => value.toLocaleString();
   if (key === "reliability") return "Uses the failure event and stopping controls above, independently of the standard sample budget.";
@@ -749,6 +765,8 @@ export function Workspace() {
   const requestedExampleId = searchParams.get("example") ?? "";
   const requestedNext = searchParams.get("next") ?? "";
   const reliabilityHandoff = Boolean(sourceModelId) && searchParams.get("analysis") === "reliability";
+  const quantileHandoff = Boolean(sourceModelId) && searchParams.get("analysis") === "quantile_confidence";
+  const requestedQuantileOutput = quantileHandoff ? Number(searchParams.get("output")) : 0;
   const requestedSurrogateId = searchParams.get("surrogate") ?? "";
   const editRetainedModel = searchParams.get("edit") === "1";
   const handoffCount = [sourceModelId, dataFitId, requestedExampleId].filter(Boolean).length;
@@ -803,9 +821,22 @@ export function Workspace() {
   }));
   const [savedModel, setSavedModel] = useState<ModelVersion>();
   const [selected, setSelected] = useState<string[]>([
-    reliabilityHandoff ? "reliability" : "monte_carlo",
+    quantileHandoff ? "quantile_confidence" : reliabilityHandoff ? "reliability" : "monte_carlo",
   ]);
   const [sampleSize, setSampleSize] = useState<number>(ANALYSIS_DEFAULTS.sampleSize);
+  const [quantile, setQuantile] = useState<QuantileConfidenceConfig>(() => {
+    const initial = { ...QUANTILE_CONFIDENCE_DEFAULTS, sample_size: null };
+    if (!quantileHandoff) return initial;
+    const bound = searchParams.get("bound");
+    const config: QuantileConfidenceConfig = {
+      ...initial,
+      probability: Number(searchParams.get("probability")),
+      confidence: Number(searchParams.get("confidence")),
+      bound: bound === "lower" || bound === "two_sided" ? bound : "upper",
+    };
+    return experimentConfigurationError("quantile_confidence", config, 1, 1) ? initial : config;
+  });
+  const [inputDesign, setInputDesign] = useState<InputDesignConfig>(INPUT_DESIGN_DEFAULTS);
   const [requestedSobolSize, setRequestedSobolSize] = useState<number>();
   const [requestedSobolInteractions, setRequestedSobolInteractions] = useState(false);
   const [outputTarget, setOutputTarget] = useState(0);
@@ -847,8 +878,10 @@ export function Workspace() {
     enabled: Boolean(sourceModelId),
   });
   useEffect(() => {
-    setOutputTarget(0);
-  }, [savedModel?.id]);
+    const requested = savedModel?.id === sourceModelId && Number.isInteger(requestedQuantileOutput) &&
+      requestedQuantileOutput >= 0 && requestedQuantileOutput < savedModel.metadata.output_dimension;
+    setOutputTarget(requested ? requestedQuantileOutput : 0);
+  }, [savedModel?.id, sourceModelId, requestedQuantileOutput]);
   useEffect(() => {
     const pilot = savedModel?.assessment?.profile.pilot_outputs[outputTarget];
     if (pilot) setTargetHsicThreshold(pilot.mean);
@@ -960,21 +993,16 @@ export function Workspace() {
   const analysisGroups = useMemo(
     () => [
       {
-        title: "Uncertainty quantification",
+        title: "Uncertainty & experiment design",
         description:
-          "Propagate the input uncertainty and characterize the model response.",
-        analyses: directAnalyses.filter((analysis) =>
-          ["monte_carlo", "eda", "convergence"].includes(analysis.key),
-        ),
+          "Design operating points, propagate input uncertainty and characterize responses.",
+        analyses: directAnalyses.filter((analysis) => PROPAGATION_ANALYSES.has(analysis.key)),
       },
       {
         title: "Sensitivity & reliability",
         description:
           "Rank influential inputs or estimate a clearly defined failure event.",
-        analyses: directAnalyses.filter(
-          (analysis) =>
-            !["monte_carlo", "eda", "convergence"].includes(analysis.key),
-        ),
+        analyses: directAnalyses.filter((analysis) => !PROPAGATION_ANALYSES.has(analysis.key)),
       },
     ],
     [directAnalyses],
@@ -986,10 +1014,10 @@ export function Workspace() {
         const analysis = directAnalyses.find(
           (candidate) => candidate.key === key,
         );
-        return !analysis || !analysisIncompatibility(analysis, savedModel);
+        return !analysis || !analysisIncompatibility(analysis, savedModel, Boolean(analysisSurrogateId));
       }),
     );
-  }, [directAnalyses, savedModel]);
+  }, [analysisSurrogateId, directAnalyses, savedModel]);
   const selectExample = (example: ExampleCatalogEntry) => {
     invalidateDefinition();
     setSelectedExampleId(example.id);
@@ -1085,14 +1113,23 @@ export function Workspace() {
   const subsetSelected = selected.includes("reliability") && reliabilityMethod === "SUBSET_SAMPLING";
   const reliabilitySimulation = ["MONTE_CARLO", "DIRECTIONAL_SAMPLING"].includes(reliabilityMethod);
   const dimension = savedModel?.metadata.input_dimension ?? 1;
+  const outputDimension = savedModel?.metadata.output_dimension ?? 1;
   const sobolInteractionsAvailable = dimension >= 2 && dimension <= MAXIMUM_SOBOL_INTERACTION_DIMENSION;
   const sobolSecondOrder = requestedSobolInteractions && sobolInteractionsAvailable;
   const sobolPlan = sobolBudget(dimension, sobolSecondOrder, requestedSobolSize);
   const sobolConfig = { base_sample_size: sobolPlan.baseSize, second_order: sobolSecondOrder };
+  const experimentConfigs = { quantile_confidence: quantile, space_filling_design: inputDesign };
   const configurationErrors: string[] = [];
-  if (selected.some((key) => key !== "sobol" && key !== "reliability") &&
+  const hasStandardBudget = selected.some((key) => key !== "sobol" && key !== "reliability" && !isExperimentAnalysis(key));
+  if (hasStandardBudget &&
       (!Number.isInteger(sampleSize) || sampleSize < 64 || sampleSize > 20_000))
     configurationErrors.push("Standard sample budget must be a whole number from 64 to 20,000.");
+  for (const key of selected.filter(isExperimentAnalysis)) {
+    const reason = experimentConfigurationError(
+      key, experimentConfigs[key], dimension, outputDimension, SCALAR_ANALYSES.has(key) ? [outputTarget] : [],
+    );
+    if (reason) configurationErrors.push(reason);
+  }
   if (selected.includes("sobol")) {
     const reason = designConfigurationError("sobol", sobolConfig, dimension);
     if (reason) configurationErrors.push(reason);
@@ -1132,14 +1169,9 @@ export function Workspace() {
       };
       const analyses = selected.map((key) => ({
         analysisKey: key,
-        config: analysisConfig(
-          key,
-          sampleSize,
-          savedModel,
-          reliability,
-          targetHsic,
-          sobolConfig,
-        ),
+        config: isExperimentAnalysis(key)
+          ? experimentConfigs[key]
+          : analysisConfig(key, sampleSize, savedModel, reliability, targetHsic, sobolConfig),
         outputTargets: SCALAR_ANALYSES.has(key) ? [outputTarget] : [],
       }));
       return api.createRun({
@@ -1407,7 +1439,7 @@ export function Workspace() {
               <h2>Choose direct OpenTURNS analyses.</h2>
             </div>
             <div className="composer-controls">
-              <label className="sample-budget">
+              {hasStandardBudget && <label className="sample-budget">
                 <span>Standard sample budget</span>
                 <input
                   type="number"
@@ -1420,8 +1452,8 @@ export function Workspace() {
                     setSampleSize(event.target.valueAsNumber)
                   }
                 />
-              </label>
-              {savedModel && savedModel.metadata.output_dimension > 1 && (
+              </label>}
+              {savedModel && outputDimension > 1 && selected.some((key) => SCALAR_ANALYSES.has(key)) && (
                 <label>
                   <span>Scalar analysis output</span>
                   <select
@@ -1440,11 +1472,10 @@ export function Workspace() {
               )}
             </div>
           </div>
-          <p id="sample-budget-help">
+          {hasStandardBudget && <p id="sample-budget-help">
             Choose 64–20,000 samples for the standard methods. Each selected method shows its effective budget below.
-            Sobol and reliability use their own settings.
             {savedModel && savedModel.metadata.output_dimension > 1 && " Scalar analyses use the selected output; propagation, exploration, and correlation retain all outputs."}
-          </p>
+          </p>}
           {selected.includes("sobol") && (
             <div className="analysis-settings">
               <div className="sobol-settings">
@@ -1784,6 +1815,7 @@ export function Workspace() {
                       const incompatibility = analysisIncompatibility(
                         analysis,
                         savedModel,
+                        Boolean(analysisSurrogateId),
                       );
                       const recommendation =
                         savedModel?.assessment?.recommendations.find(
@@ -1853,6 +1885,12 @@ export function Workspace() {
               title="Catalog unavailable"
               body="The analysis catalog could not be loaded. Retry to choose methods for this model."
             />
+          )}
+          {selected.includes("quantile_confidence") && (
+            <QuantileSettings config={quantile} onChange={setQuantile} maximum={quantileSampleLimit(dimension, outputDimension)} />
+          )}
+          {selected.includes("space_filling_design") && (
+            <InputDesignSettings config={inputDesign} onChange={setInputDesign} maximum={inputDesignPointLimit(dimension)} />
           )}
           <div className="composer-footer">
             <p>

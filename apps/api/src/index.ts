@@ -15,7 +15,10 @@ import {
   createSurrogateSchema,
   designConfigurationError,
   distributionFitSchema,
+  experimentConfigurationError,
+  experimentModelError,
   EXAMPLE_CATALOG,
+  isExperimentAnalysis,
   morrisReductionSchema,
   type AnalysisTask,
   type CalibrationValidation,
@@ -86,7 +89,7 @@ import {
   withDerivedEquations,
 } from "./db";
 import type { Env, Identity, RunTaskMessage } from "./env";
-import { createReportBundle } from "./exports";
+import { createReportBundle, encodeCsv } from "./exports";
 import { comparisonHistory, planMorrisReduction, projectModelEvidence, readComparison } from "./project-models";
 import {
   loadOperatorOverview,
@@ -2627,7 +2630,8 @@ app.post("/api/v1/runs", zValidator("json", createRunSchema), async (c) => {
     model.assessment_json,
     null,
   );
-  const modelDimension = parseJson<ModelMetadata | null>(model.metadata_json, null)?.input_dimension;
+  const metadata = parseJson<ModelMetadata | null>(model.metadata_json, null);
+  const modelDimension = metadata?.input_dimension;
   for (const analysis of input.analyses) {
     const currentVersion = currentPluginVersions.get(analysis.analysisKey);
     if (!currentVersion)
@@ -2645,6 +2649,17 @@ app.post("/api/v1/runs", zValidator("json", createRunSchema), async (c) => {
         recommendation.compatibility_warnings[0] ??
           `${analysis.analysisKey} is incompatible with this validated model.`,
       );
+    }
+    if (isExperimentAnalysis(analysis.analysisKey)) {
+      if (!metadata)
+        return jsonError(c, 422, "model_assessment_required", "Validate the model before planning this analysis.");
+      const incompatibility = experimentModelError(analysis.analysisKey, metadata, Boolean(input.surrogateModelId));
+      if (incompatibility) return jsonError(c, 422, "analysis_incompatible", incompatibility);
+      const reason = experimentConfigurationError(
+        analysis.analysisKey, analysis.config, metadata.input_dimension,
+        metadata.output_dimension, analysis.outputTargets,
+      );
+      if (reason) return jsonError(c, 422, "invalid_analysis_design", reason);
     }
     if (analysis.analysisKey === "sobol" || analysis.analysisKey === "pce" || analysis.analysisKey === "morris") {
       if (!modelDimension)
@@ -3045,6 +3060,15 @@ app.get("/api/v1/reports/:reportId/export", async (c) => {
     return jsonError(c, 404, "report_not_found", "Report not found.");
   const run = await loadOwnedRun(c.env, reportRow.run_id, identity.ownerId);
   if (!run) return jsonError(c, 404, "run_not_found", "Run not found.");
+  if (c.req.query("format") === "input-design") {
+    const task = run.tasks.find(({ id, analysisKey }) => id === c.req.query("task") && analysisKey === "space_filling_design");
+    const table = task?.result?.payload.tables.input_design;
+    if (!table) return jsonError(c, 404, "design_not_found", "Input design not found in this report.");
+    const points = encodeCsv(table.columns, table.rows);
+    c.header("Content-Disposition", `attachment; filename=uncertaintycat-design-${task.id}.csv`);
+    c.header("Content-Type", "text/csv; charset=utf-8");
+    return c.body(new Uint8Array(points));
+  }
   const metadata = run ? await modelMetadata(c.env, run.modelVersionId) : null;
   if (c.req.query("format") === "json") {
     c.header(

@@ -561,6 +561,29 @@ export function ReportPage({
                     projectId={report.project.id}
                   />
                 )}
+                {!shared && !operator && section.key === "space_filling_design" && section.taskId && section.result.payload.tables.input_design && (
+                  <div className="block-heading">
+                    <p className="muted-copy">Reuse these operating points when comparing a reduction of this model.</p>
+                    <a className="button secondary small" href={`/api/v1/reports/${report.id}/export?format=input-design&task=${section.taskId}`} download>
+                      <Download /> Download input design CSV
+                    </a>
+                  </div>
+                )}
+                {!shared && !operator && section.key === "quantile_confidence" && section.result.payload.facts.minimum_fits_run_budget === true && (
+                  <Link className="button secondary small" to={`/studies/${report.project.id}/workspace?${new URLSearchParams({
+                    sourceModel: report.modelVersion.id,
+                    analysis: section.key,
+                    probability: String(section.result.payload.facts.probability),
+                    confidence: String(section.result.payload.facts.confidence),
+                    bound: String(section.result.payload.facts.bound_direction),
+                    output: String(section.result.payload.facts.output_index),
+                  })}#direct-analyses`}>
+                    <ArrowRight /> Estimate bounds with this plan
+                  </Link>
+                )}
+                {section.key === "quantile_confidence" && section.result.payload.facts.minimum_fits_run_budget === false && (
+                  <p className="warning-box">The minimum exceeds this model’s run limit. Adjust the percentile or confidence for an in-app estimate.</p>
+                )}
                 <ResultView result={section.result} />
                 {!shared && !operator && section.key === "morris" && report.evidenceSource === "direct" && report.model.input_dimension > 1 && (
                   <MorrisReduction

@@ -8,18 +8,18 @@
   "upstream_commit_date": "2026-11-30T09:16:12Z",
   "latest_stable_upstream_tag": "v1.28",
   "latest_stable_upstream_commit_reviewed": "dd883c7bdea2ffd2104398060d0a4b2b8c51034d",
-  "catalog_plugin_count": 15,
+  "catalog_plugin_count": 17,
   "scientific_change_policy_version": 1,
-  "scientific_evidence_manifest_count": 6,
-  "cycle_record": "docs/openturns-sync/2026-12-05-engine-and-designs.md",
-  "starting_commit": "8bfd1740ca750d94e3b095cb5d0255851254943d",
+  "scientific_evidence_manifest_count": 8,
+  "cycle_record": "docs/openturns-sync/2026-12-05-quantile-confidence-and-input-design.md",
+  "starting_commit": "0e7fbffb2dd59525c28c556627075ee9a3ce949c",
   "last_delivered_candidate": {
-    "key": "morris",
-    "name": "Feasible distinct OTMorris grids and bounded screening",
-    "plugin_version": "2.2.0",
+    "key": "quantile_confidence",
+    "name": "Exact output quantile confidence and reusable input designs",
+    "plugin_version": "1.0.0",
     "result_schema_version": "1.0.0",
     "decision": "implemented",
-    "upstream_basis": "Pinned OTMorris MorrisExperimentGrid admits at most nine distinct six-level trajectories in one dimension. Application admission also accounts for all generated input cells."
+    "upstream_basis": "Pinned OpenTURNS QuantileConfidence supplies finite-sample plans, ranks and coverage. LHSExperiment and LowDiscrepancyExperiment supply a separate versioned input design."
   },
   "reviewed_candidates": [
     {
@@ -34,13 +34,23 @@
     },
     {
       "name": "QuantileConfidence",
-      "decision": "deferred",
-      "reason": "The stable API is available. A separate population-quantile coverage benchmark and a clear distinction from central output intervals are needed before admission."
+      "decision": "implemented",
+      "reason": "The independent binomial oracle verifies the exact population-quantile inference and the workflow separates planning from model evaluation."
     },
     {
-      "name": "Cross-entropy importance sampling and low-discrepancy designs",
+      "name": "Latin hypercube and shifted Sobol designs",
+      "decision": "implemented",
+      "reason": "Both designs pass fixed-seed and probability-strata evidence, retain bounded operating points and replay via CSV."
+    },
+    {
+      "name": "Gaussian nonlinear calibration",
       "decision": "deferred",
-      "reason": "Workflows need independent baselines, evidence and bounded stopping/weight or randomized design semantics."
+      "reason": "The next calibration extension needs a prior and noise covariance contract, a posterior oracle and parameter uncertainty handoff semantics."
+    },
+    {
+      "name": "Cross-entropy importance sampling",
+      "decision": "deferred",
+      "reason": "Rare-event use needs independent probability baselines, bounded adaptation and weight diagnostics."
     },
     {
       "name": "Morris grid and evaluation sizing",

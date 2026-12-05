@@ -16,6 +16,7 @@ The public site serves a product overview and two synthetic studies in ordinary 
 - Queue-driven, idempotent computation in isolated Cloudflare Sandbox containers with retry, cancellation, and partial-result handling.
 - Apache ECharts reports with exact data fallbacks, direct browser PDF downloads, ZIP/JSON/CSV exports, and authenticated read-only share links.
 - Study-scoped distribution fitting, deterministic calibration with held-out validation and saved fitted models, explicit Morris-derived model versions, promoted PCE/GPR surrogates, and reliability guidance.
+- Exact population quantile confidence bounds with sample-size planning, and reusable Latin hypercube and shifted Sobol operating designs with CSV export.
 - OpenAI GPT-6.1 Terra for optional Model Understanding and report conversations grounded in bounded, persisted OpenTURNS results.
 - OpenTURNS release discovery, pinned scientific evidence, and lightweight CI that automatically deploys successful `main` revisions.
 
