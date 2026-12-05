@@ -46,7 +46,7 @@ jobs:
           npm run typecheck
           npm run build --workspace @uncertaintycat/web
           npm test --workspace @uncertaintycat/web -- src/analysisConfig.test.ts
-          npm test --workspace @uncertaintycat/api -- src/authentication.test.ts src/operator-overview.test.ts
+          npm test --workspace @uncertaintycat/api -- src/authentication.test.ts src/operator-overview.test.ts src/compute-quota.test.ts
       - name: Check scientific evidence and compute contracts
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -94,5 +94,6 @@ jobs:
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           CLOUDFLARE_ACCESS_CLIENT_ID: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_ID }}
           CLOUDFLARE_ACCESS_CLIENT_SECRET: ${{ secrets.CLOUDFLARE_ACCESS_CLIENT_SECRET }}
+          COMPUTE_QUOTA_EXEMPT_OWNER_ID: ${{ secrets.COMPUTE_QUOTA_EXEMPT_OWNER_ID }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: bash .github/scripts/deploy-production.sh

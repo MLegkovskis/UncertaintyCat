@@ -55,6 +55,12 @@ Treat every change as an authorization change and release it through the full `m
 Never use `DEV_AUTH_BYPASS` in production. The local full-stack profile deliberately grants
 `developer@localhost` operator access for local operator-boundary checks without human credentials.
 
+## Compute task quota
+
+The optional production environment secret `COMPUTE_QUOTA_EXEMPT_OWNER_ID` identifies one authenticated
+account by its internal owner ID for testing beyond the daily compute-task limit. Its runs still record usage
+and follow the same model applicability checks, per-run resource limits and queue lifecycle.
+
 ## Cloudflare runtime plane
 
 - [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) captures invocation

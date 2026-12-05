@@ -45,6 +45,9 @@ trap 'rm -f "$secret_file"' EXIT
   printf 'BETTER_AUTH_SECRET=%s\n' "$BETTER_AUTH_SECRET"
   printf 'CLOUDFLARE_ACCESS_CLIENT_ID=%s\n' "$CLOUDFLARE_ACCESS_CLIENT_ID"
   printf 'CLOUDFLARE_ACCESS_CLIENT_SECRET=%s\n' "$CLOUDFLARE_ACCESS_CLIENT_SECRET"
+  if [[ -n "${COMPUTE_QUOTA_EXEMPT_OWNER_ID:-}" ]]; then
+    printf 'COMPUTE_QUOTA_EXEMPT_OWNER_ID=%s\n' "$COMPUTE_QUOTA_EXEMPT_OWNER_ID"
+  fi
   printf 'OPENAI_API_KEY=%s\n' "$OPENAI_API_KEY"
 } > "$secret_file"
 wrangler deploy --config wrangler.generated.jsonc --secrets-file "$secret_file" \

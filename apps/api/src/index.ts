@@ -2766,21 +2766,23 @@ app.post("/api/v1/runs", zValidator("json", createRunSchema), async (c) => {
       if (run) return c.json({ run });
     }
   }
-  const midnight = new Date();
-  midnight.setUTCHours(0, 0, 0, 0);
-  const usage = await c.env.DB.prepare(
-    "SELECT COALESCE(SUM(units), 0) AS units FROM usage_ledger WHERE owner_id = ? AND kind = 'compute_job' AND created_at >= ?",
-  )
-    .bind(identity.ownerId, midnight.toISOString())
-    .first<{ units: number }>();
-  const dailyLimit = 20;
-  if (Number(usage?.units ?? 0) + input.analyses.length > dailyLimit) {
-    return jsonError(
-      c,
-      429,
-      "compute_quota_exceeded",
-      `Daily compute quota of ${dailyLimit} tasks exceeded.`,
-    );
+  if (identity.ownerId !== c.env.COMPUTE_QUOTA_EXEMPT_OWNER_ID) {
+    const midnight = new Date();
+    midnight.setUTCHours(0, 0, 0, 0);
+    const usage = await c.env.DB.prepare(
+      "SELECT COALESCE(SUM(units), 0) AS units FROM usage_ledger WHERE owner_id = ? AND kind = 'compute_job' AND created_at >= ?",
+    )
+      .bind(identity.ownerId, midnight.toISOString())
+      .first<{ units: number }>();
+    const dailyLimit = 20;
+    if (Number(usage?.units ?? 0) + input.analyses.length > dailyLimit) {
+      return jsonError(
+        c,
+        429,
+        "compute_quota_exceeded",
+        `Daily compute quota of ${dailyLimit} tasks exceeded.`,
+      );
+    }
   }
   const runId = crypto.randomUUID();
   const timestamp = now();

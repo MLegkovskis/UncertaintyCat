@@ -19,6 +19,7 @@ export interface Env {
   CLOUDFLARE_ACCESS_CLIENT_SECRET?: string;
   CLOUDFLARE_ACCESS_ISSUER?: string;
   OPERATOR_EMAILS?: string;
+  COMPUTE_QUOTA_EXEMPT_OWNER_ID?: string;
 }
 
 export interface RunTaskMessage {
