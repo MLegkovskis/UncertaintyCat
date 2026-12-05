@@ -167,10 +167,9 @@ def compile_model(source: str, *, validation_sample_size: int = 8, seed: int = 4
     problem = namespace.get("problem")
     if not isinstance(model, ot.Function):
         raise InvalidModelError("Model source must define 'model' as an OpenTURNS Function.")
-    # OpenTURNS' SWIG hierarchy exposes concrete distributions as
-    # DistributionImplementation instances rather than instances of the
-    # ot.Distribution handle class.
-    if not isinstance(problem, ot.DistributionImplementation):
+    # Concrete distributions and results of operations such as getMarginal
+    # use different OpenTURNS wrapper classes.
+    if not isinstance(problem, (ot.Distribution, ot.DistributionImplementation)):
         raise InvalidModelError("Model source must define 'problem' as an OpenTURNS Distribution.")
     input_dimension = model.getInputDimension()
     if input_dimension != problem.getDimension():

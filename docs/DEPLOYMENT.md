@@ -70,7 +70,17 @@ job serializes releases and checks for a matching Linux amd64 Sandbox image in
 Cloudflare's registry. Tags derive from the Git tree paths used by the build.
 The job builds and pushes a changed image before referencing it from the Worker.
 It applies forward-only D1 migrations, deploys assets, queue consumer, and bindings,
-then checks the exact live revision and private API access.
+then waits for the exact image rollout before checking the live revision and private API
+access. Obsolete browser assets remain available for 15 minutes so an open workspace can
+finish loading the chunks from its current build.
+
+Cloudflare activates the Worker before a Container rollout completes. Each production
+compute image carries its build fingerprint, which the Worker checks inside the Sandbox
+before invoking Python. A mismatch leaves no numerical result. Queued tasks use a
+bounded deployment retry, while synchronous validation and studio requests return a
+temporary service error. The rollout targets all instances in a single step and CI
+polls the Cloudflare control plane with its existing scoped token.
+[Cloudflare Container rollouts](https://developers.cloudflare.com/containers/configuration/rollouts/)
 
 Dependabot merges dispatch this same workflow for the merged SHA. See
 [Dependency automation](DEPENDENCY_AUTOMATION.md).

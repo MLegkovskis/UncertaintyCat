@@ -41,6 +41,21 @@ problem = ot.Normal()
         compile_model(source)
 
 
+def test_reduced_model_accepts_openturns_distribution_handle() -> None:
+    runtime = compile_model("""
+import openturns as theory
+parent_model = theory.SymbolicFunction(["a", "b", "c"], ["a + 2*b + c"])
+parent_problem = theory.JointDistribution([theory.Uniform(), theory.Normal(), theory.Beta()])
+model = theory.ParametricFunction(parent_model, [1], [1.5])
+problem = parent_problem.getMarginal([0, 2])
+problem.setDescription(["a", "c"])
+""")
+    assert runtime.metadata.input_dimension == 2
+    assert [input.name for input in runtime.metadata.inputs] == ["a", "c"]
+    assert runtime.problem.hasIndependentCopula()
+    assert runtime.model([0.2, 0.3])[0] == pytest.approx(3.5)
+
+
 @pytest.mark.parametrize(
     ("dimension", "projected_ms", "surrogate_eligible", "expected"),
     [

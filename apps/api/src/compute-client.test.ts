@@ -1,7 +1,7 @@
 import { getSandbox } from "@cloudflare/sandbox";
 import { describe, expect, it, vi } from "vitest";
 
-import { computeFetch } from "./compute-client";
+import { computeFetch, ComputeImageUnavailable } from "./compute-client";
 import { parseProgressLine } from "./compute-progress";
 import type { Env } from "./env";
 
@@ -44,6 +44,18 @@ describe("production Sandbox endpoint dispatch", () => {
     vi.mocked(getSandbox).mockClear();
     await expect(computeFetch({ SANDBOX: {} } as Env, "/unrecognized/private-marker/execute")).rejects.toThrow("Unsupported compute path.");
     expect(getSandbox).not.toHaveBeenCalled();
+  });
+
+  it("requires the deployed fingerprint and frees a stale Sandbox for retry", async () => {
+    const exec = vi.fn().mockResolvedValue({ success: false, exitCode: 75, stderr: "", stdout: "" });
+    const writeFile = vi.fn().mockResolvedValue(undefined);
+    const destroy = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(getSandbox).mockReturnValue({ exec, writeFile, destroy } as unknown as ReturnType<typeof getSandbox>);
+    const tag = "a".repeat(64);
+    const env = { SANDBOX: {}, COMPUTE_IMAGE_TAG: tag } as Env;
+    await expect(computeFetch(env, "/v1/execute")).rejects.toBeInstanceOf(ComputeImageUnavailable);
+    expect(exec.mock.calls[0]?.[0]).toContain(`= '${tag}' ] || exit 75;`);
+    expect(destroy).toHaveBeenCalledOnce();
   });
 });
 

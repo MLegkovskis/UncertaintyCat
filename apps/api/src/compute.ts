@@ -7,6 +7,7 @@ import type {
 
 import {
   computeFetch,
+  ComputeImageUnavailable,
   destroyRunSandbox,
   type ComputeProgress,
 } from "./compute-client";
@@ -417,6 +418,8 @@ export async function processRunTask(
     await finalizeRun(env, task.run_id);
   } catch (error) {
     if (error instanceof ComputeRequestError) throw error;
+    if (error instanceof ComputeImageUnavailable)
+      throw new ComputeRequestError(true, "compute_releasing", error.message);
     throw new ComputeRequestError(true, "compute_unavailable", String(error));
   } finally {
     await progressWrites.catch(() => undefined);

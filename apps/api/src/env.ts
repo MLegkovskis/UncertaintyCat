@@ -5,6 +5,7 @@ export interface Env {
   ARTIFACTS: R2Bucket;
   RUN_QUEUE: Queue<RunTaskMessage>;
   RELEASE_SHA?: string;
+  COMPUTE_IMAGE_TAG?: string;
   OPENAI_API_KEY?: string;
   ASSETS?: Fetcher;
   SANDBOX?: DurableObjectNamespace<Sandbox>;

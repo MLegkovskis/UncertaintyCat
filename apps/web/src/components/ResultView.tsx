@@ -91,7 +91,7 @@ export function wrapChartLabel(value: string, maximumLineLength = 16) {
   return lines.join("\n");
 }
 
-function Heatmap({ name, matrix, anchor }: { name: string; matrix: MatrixData; anchor: string }) {
+function Heatmap({ name, matrix, anchor, note }: { name: string; matrix: MatrixData; anchor: string; note?: string }) {
   const values = matrix.values.flatMap((row, rowIndex) =>
     row.map((value, columnIndex) => [columnIndex, rowIndex, value] as [number, number, number | null]),
   );
@@ -149,6 +149,7 @@ function Heatmap({ name, matrix, anchor }: { name: string; matrix: MatrixData; a
   return (
     <section className="plot-panel" id={anchor}>
       <h4>{name.replaceAll("_", " ")}</h4>
+      {note && <p className="muted-copy">{note}</p>}
       <Suspense fallback={<ChartLoading />}><EChart option={option} ariaLabel={`${name} heatmap with ${matrix.row_labels.length} rows and ${matrix.column_labels.length} columns; every input label is shown`} height={height} /></Suspense>
       <details className="chart-data-fallback"><summary>Exact heatmap values</summary><DataTable table={{ columns: ["Row", ...matrix.column_labels], rows: matrix.values.map((row, index) => [matrix.row_labels[index] ?? index, ...row]), row_count: matrix.values.length, truncated: false }} /></details>
     </section>
@@ -585,7 +586,12 @@ export const ResultView = memo(function ResultView({ result }: { result: Analysi
       <TableCharts result={result} />
       {hasSeries && result.analysis_key === "monte_carlo" && <OutputHistograms series={result.payload.series} />}
       {hasSeries && result.analysis_key !== "monte_carlo" && <SeriesChart analysis={result.analysis_key} series={result.payload.series} />}
-      {Object.entries(result.payload.matrices).map(([name, matrix]) => <Heatmap key={name} name={name} matrix={matrix} anchor={reportEvidenceAnchor("matrix", result.analysis_key, name)} />)}
+      {Object.entries(result.payload.matrices).map(([name, matrix]) => <Heatmap
+        key={name} name={name} matrix={matrix} anchor={reportEvidenceAnchor("matrix", result.analysis_key, name)}
+        {...(result.analysis_key === "sobol" && name === "second_order"
+          ? { note: "Diagonal zeros are placeholders. Pairwise cells show estimates alone. Compare runs at larger budgets when an interaction affects a decision." }
+          : {})}
+      />)}
       {Object.entries(result.payload.tables).map(([name, table]) => {
         const anchor = reportEvidenceAnchor("table", result.analysis_key, name);
         if (name === "samples") return <details className="result-block" key={name} id={anchor}><summary>Sample rows · {table.row_count.toLocaleString()} generated</summary><DataTable table={table} /></details>;

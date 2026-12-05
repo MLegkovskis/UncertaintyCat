@@ -58,7 +58,7 @@ import {
   reportChatSystemPrompt,
   verifyReportAnswer,
 } from "./ai-prompts";
-import { computeFetch, destroyRunSandbox } from "./compute-client";
+import { computeFetch, ComputeImageUnavailable, destroyRunSandbox } from "./compute-client";
 import { reportChatTools } from "./report-chat-tools";
 import {
   ComputeRequestError,
@@ -3091,6 +3091,8 @@ app.notFound((c) => {
   return jsonError(c, 404, "not_found", "Route not found.");
 });
 app.onError((error, c) => {
+  if (error instanceof ComputeImageUnavailable)
+    return jsonError(c, 503, "compute_releasing", error.message);
   console.error(
     JSON.stringify({ requestId: c.get("requestId"), error: String(error) }),
   );
@@ -3113,13 +3115,14 @@ export default {
         );
         const computeError =
           error instanceof ComputeRequestError ? error : null;
+        const imageUpdating = computeError?.code === "compute_releasing";
         if (computeError && !computeError.retryable) {
           await failRunTask(env, message.body.taskId, {
             code: computeError.code,
             message: computeError.message,
           });
           message.ack();
-        } else if (message.attempts >= 3) {
+        } else if (message.attempts >= (imageUpdating ? 4 : 3)) {
           await failRunTask(env, message.body.taskId, {
             code: computeError?.code ?? "compute_retries_exhausted",
             message:
@@ -3129,7 +3132,7 @@ export default {
           message.ack();
         } else {
           await requeueRunTask(env, message.body.taskId, message.attempts);
-          message.retry({ delaySeconds: Math.min(60, 2 ** message.attempts) });
+          message.retry({ delaySeconds: imageUpdating ? 45 : Math.min(60, 2 ** message.attempts) });
         }
       }
     }

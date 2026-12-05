@@ -28,6 +28,12 @@ interface ComputeFetchOptions {
   onProgress?: (progress: ComputeProgress) => void;
 }
 
+export class ComputeImageUnavailable extends Error {
+  constructor() {
+    super("The numerical service is updating. Please try again shortly.");
+  }
+}
+
 function operationFor(path: string): ComputeOperation {
   switch (path) {
     case "/v1/validate": return "validate";
@@ -62,6 +68,8 @@ async function sandboxFetch(
 ): Promise<Response> {
   if (!env.SANDBOX)
     throw new Error("Cloudflare Sandbox binding is unavailable.");
+  const tag = env.COMPUTE_IMAGE_TAG;
+  if (tag && !/^[a-f0-9]{64}$/.test(tag)) throw new Error("Invalid compute image fingerprint.");
   const operation = operationFor(path);
   const runId = ["execute", "execute-surrogate"].includes(operation)
     ? executionRunId(init)
@@ -77,7 +85,10 @@ async function sandboxFetch(
   let completed = false;
   try {
     if (init?.body) await sandbox.writeFile(inputPath, String(init.body));
-    const command =
+    const imageCheck = tag
+      ? `[ "$(cat /app/.compute-image 2>/dev/null)" = '${tag}' ] || exit 75; `
+      : "";
+    const command = imageCheck +
       `cd /app && /app/.venv/bin/python -m services.compute.cli ${operation}` +
       (init?.body ? ` ${inputPath}` : "");
     let stderrBuffer = "";
@@ -100,6 +111,7 @@ async function sandboxFetch(
       if (progress) options.onProgress(progress);
     }
     if (!result.success) {
+      if (tag && result.exitCode === 75) throw new ComputeImageUnavailable();
       console.error(
         JSON.stringify({
           event: "isolated_compute_failed",

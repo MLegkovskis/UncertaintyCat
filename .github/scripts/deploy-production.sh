@@ -27,7 +27,8 @@ if jq -e --arg name "$image" --arg tag "$tag" \
   'any(.[]; .name == $name and (.tags | index($tag) != null))' <<<"$images" >/dev/null; then
   echo "Using existing compute image $tag"
 else
-  docker build --platform linux/amd64 --file services/compute/Dockerfile.sandbox --tag "$image:$tag" .
+  docker build --platform linux/amd64 --file services/compute/Dockerfile.sandbox \
+    --build-arg "COMPUTE_IMAGE_TAG=$tag" --tag "$image:$tag" .
   wrangler containers push "$image:$tag" --config wrangler.production.jsonc
 fi
 
@@ -45,7 +46,40 @@ trap 'rm -f "$secret_file"' EXIT
   printf 'CLOUDFLARE_ACCESS_CLIENT_SECRET=%s\n' "$CLOUDFLARE_ACCESS_CLIENT_SECRET"
   printf 'OPENAI_API_KEY=%s\n' "$OPENAI_API_KEY"
 } > "$secret_file"
-wrangler deploy --config wrangler.generated.jsonc --secrets-file "$secret_file"
+wrangler deploy --config wrangler.generated.jsonc --secrets-file "$secret_file" \
+  --containers-rollout=immediate --old-asset-ttl 900
+
+container_api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/containers/applications"
+container_app="$(curl -fsS --max-time 10 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$container_api" |
+  jq -er '.result[] | select(.name == "uncertaintycat-isolatedcomputesandbox") | .id')"
+for attempt in {1..36}; do
+  rollout_status="$(curl -fsS --max-time 10 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$container_api/$container_app/rollouts" |
+    jq -er --arg image "$COMPUTE_IMAGE" '
+      .result | map(select(.target_configuration.image == $image)) | sort_by(.created_at) | last | .status // "missing"')"
+  case "$rollout_status" in
+    completed)
+      echo "Verified completed compute image rollout $tag"
+      break
+      ;;
+    missing)
+      # A first deployment creates the application directly.
+      if curl -fsS --max-time 10 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$container_api/$container_app" |
+        jq -e --arg image "$COMPUTE_IMAGE" '.result.version == 1 and .result.configuration.image == $image' >/dev/null; then
+        rollout_status=completed
+        break
+      fi
+      ;;
+    reverted|replaced)
+      echo "Compute image rollout was $rollout_status" >&2
+      exit 1
+      ;;
+  esac
+  sleep 5
+done
+if [[ "$rollout_status" != completed ]]; then
+  echo "Production compute image rollout did not complete for $tag" >&2
+  exit 1
+fi
 
 origin=https://uncertaintycat.com
 for attempt in {1..12}; do

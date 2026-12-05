@@ -19,7 +19,9 @@ COPY pyproject.toml uv.lock LICENSE ./
 COPY uncertaintycat_core ./uncertaintycat_core
 COPY services ./services
 
+ARG COMPUTE_IMAGE_TAG
 RUN uv sync --frozen --no-dev --no-install-project \
+    && printf '%s\n' "${COMPUTE_IMAGE_TAG}" > /app/.compute-image \
     && chown -R uncertaintycat:uncertaintycat /app
 
 USER uncertaintycat
