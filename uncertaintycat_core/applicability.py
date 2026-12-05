@@ -29,14 +29,12 @@ def _declared_model_constraints(plugin_key: str, runtime: ModelRuntime) -> list[
                     "ANCOVA currently requires every input marginal to be continuous.",
                 )
             )
-    if plugin_key in {"gpr", "pce"} and not continuous:
+    if plugin_key == "gpr" and not continuous:
         issues.append(
             (
                 "CONTINUOUS_INPUTS_REQUIRED",
                 "Gaussian process surrogates currently require every input marginal to "
-                "be continuous."
-                if plugin_key == "gpr"
-                else "Polynomial chaos currently requires every input marginal to be continuous.",
+                "be continuous.",
             )
         )
     if plugin_key == "target_hsic":

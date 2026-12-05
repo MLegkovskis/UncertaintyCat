@@ -7,9 +7,10 @@ serialization, orchestration, provenance, and presentation; it does not replace 
 Every result records the model hash, seed, OpenTURNS version, core version, plugin version, result schema
 version, timestamps, warnings, assumptions, runtime, and model-evaluation count.
 
-The migration baseline is OpenTURNS `1.27.post1`. Moving from the inherited `1.25` pin exposed the
-removal of `ComposedDistribution`; legacy construction and validation paths were migrated to
-`JointDistribution`, then both the scientific suite and all 24 example smoke runs were repeated.
+The reviewed runtime pins are OpenTURNS `1.28` and OTMorris `0.21`. The
+[engine and design review](openturns-sync/2026-12-05-engine-and-designs.md) records the release,
+cross-version evidence, and compatibility decisions. Results retain the engine that executed
+the analysis. Exact reruns require the recorded engine, core and plugin versions.
 
 ## Current automated evidence
 
@@ -91,11 +92,15 @@ evaluation accounting. Full provenance, limitations and sources are in the
 [cycle record](openturns-sync/2026-09-03-subset-sampling.md) and
 [machine-readable evidence](openturns-sync/evidence/reliability.json).
 
-- Sobol and FAST: independent inputs and non-zero selected-output variance.
+- Sobol: independent inputs and non-zero selected-output variance. The Saltelli design exposes the
+  exact evaluation count before submission. Pairwise effects are optional for 2–10 inputs. The
+  50,000-row and two-million-input-cell limits protect the numerical workspace through 64 inputs.
+  Reported intervals describe finite-sample estimates.
+- FAST: independent inputs and non-zero selected-output variance.
 - ANCOVA: two to ten continuous dependent inputs, a bounded polynomial basis, and dependent-holdout Q2 of
   at least 0.8; physical and correlation contributions are first-order and may include negative correlation
   contributions.
-- Morris: the pinned official `otmorris==0.20.post1` module is authoritative; independent marginals and trajectories operate in probability space so unbounded marginals remain
+- Morris: the pinned official `otmorris==0.21` module is authoritative; independent marginals and trajectories operate in probability space so unbounded marginals remain
   finite without inventing physical bounds.
 - HSIC: normalized empirical Gaussian-kernel dependence; permutation p-values are finite-sample evidence,
   not a causal claim. Continuous inputs and a variable scalar output are required. The validation assessment
@@ -113,8 +118,11 @@ evaluation accounting. Full provenance, limitations and sources are in the
   percentages. Reports plot the exact retained target R2-HSIC rows and retain the underlying table.
 - Taylor: local gradients at the mean; the independently sampled linear-surrogate Q2 exposes when a local
   approximation is poor globally.
-- PCE: independent validation Q2/RMSE is always reported; a fitted surrogate is not automatically an
-  acceptable surrogate.
+- PCE: up to 64 independent continuous inputs, 512 candidate terms and 1,048,576 training design
+  cells. The starter picks a total degree from one to three based on dimension and uses at least
+  two points per candidate term or 256 training points, whichever is larger. Dense fits require
+  more training points than terms. Sparse selection and held-out Q² and RMSE remain OpenTURNS
+  calculations. A low-degree starter can miss nonlinear behaviour or tails.
 - GPR: independently sampled hold-out R2/RMSE/MAE and conditional-interval coverage are always reported;
   exact fitting is capped at 512 training points, inputs must be continuous, and the model-based conditional
   intervals are not guaranteed frequentist confidence intervals.

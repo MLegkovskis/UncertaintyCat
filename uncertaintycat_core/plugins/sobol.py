@@ -6,21 +6,28 @@ import openturns as ot
 from pydantic import Field
 
 from uncertaintycat_core.contracts import AnalysisPayload, MatrixData, StrictModel, TableData
+from uncertaintycat_core.design_budgets import (
+    DEFAULT_SOBOL_BASE_SIZE,
+    MAXIMUM_DESIGN_DIMENSION,
+    MAXIMUM_SOBOL_INTERACTION_DIMENSION,
+    MINIMUM_SOBOL_BASE_SIZE,
+    maximum_sobol_base_size,
+)
 from uncertaintycat_core.errors import IncompatibleAnalysisError
 from uncertaintycat_core.model import ModelRuntime
 from uncertaintycat_core.plugins.base import AnalysisPlugin
 
 
 class SobolConfig(StrictModel):
-    base_sample_size: int = Field(default=1024, ge=64, le=131_072)
+    base_sample_size: int | None = Field(default=None, ge=MINIMUM_SOBOL_BASE_SIZE)
     seed: int = Field(default=42, ge=0)
     output_targets: list[int] = Field(default_factory=list, max_length=1)
-    second_order: bool | None = None
+    second_order: bool | None = False
 
 
 class SobolPlugin(AnalysisPlugin[SobolConfig]):
     key = "sobol"
-    version = "2.0.0"
+    version = "2.1.0"
     name = "Sobol Sensitivity Analysis"
     category = "Sensitivity"
     description = "Estimate first-, total-, and optional second-order variance contributions."
@@ -44,12 +51,56 @@ class SobolPlugin(AnalysisPlugin[SobolConfig]):
                 return problem.getDimension() == 1
 
     def applicability_warnings(self, runtime: ModelRuntime, config: SobolConfig) -> list[str]:
-        if not self._is_independent(runtime.problem):
+        dimension = runtime.metadata.input_dimension
+        reasons = self.model_incompatibility_reasons(runtime)
+        if reasons:
+            raise IncompatibleAnalysisError(reasons[0][1])
+        if config.second_order and not 2 <= dimension <= MAXIMUM_SOBOL_INTERACTION_DIMENSION:
             raise IncompatibleAnalysisError(
-                "Classical Sobol analysis requires independent inputs; "
-                "the model distribution has a dependent copula."
+                "Second-order Sobol indices require between 2 and 10 inputs in this workspace."
+            )
+        maximum = maximum_sobol_base_size(dimension, bool(config.second_order))
+        if config.base_sample_size is not None and config.base_sample_size > maximum:
+            raise IncompatibleAnalysisError(
+                f"Use at most {maximum:,} Sobol base samples for this dimension and interaction "
+                "setting, or reduce the number of inputs."
             )
         return []
+
+    def model_incompatibility_reasons(self, runtime: ModelRuntime) -> list[tuple[str, str]]:
+        issues = super().model_incompatibility_reasons(runtime)
+        if not self._is_independent(runtime.problem):
+            return issues or [
+                (
+                    "INDEPENDENT_INPUTS_REQUIRED",
+                    "Classical Sobol analysis requires independent inputs.",
+                )
+            ]
+        if runtime.metadata.input_dimension > MAXIMUM_DESIGN_DIMENSION:
+            issues.append(
+                (
+                    "SOBOL_DIMENSION_LIMIT",
+                    "Sobol analysis is limited to 64 inputs. Use screening to reduce the model.",
+                )
+            )
+        return issues
+
+    def safe_model_config(
+        self, runtime: ModelRuntime
+    ) -> dict[str, str | int | float | bool | None]:
+        dimension = runtime.metadata.input_dimension
+        if dimension > MAXIMUM_DESIGN_DIMENSION:
+            return {}
+        maximum = maximum_sobol_base_size(dimension, False)
+        second_order = 2 <= dimension <= MAXIMUM_SOBOL_INTERACTION_DIMENSION
+        return {
+            "default_base_sample_size": min(DEFAULT_SOBOL_BASE_SIZE, maximum),
+            "maximum_base_sample_size": maximum,
+            "second_order_available": second_order,
+            "maximum_second_order_base_sample_size": (
+                maximum_sobol_base_size(dimension, True) if second_order else 0
+            ),
+        }
 
     def run(self, runtime: ModelRuntime, config: SobolConfig) -> tuple[AnalysisPayload, int]:
         self.applicability_warnings(runtime, config)
@@ -57,21 +108,19 @@ class SobolPlugin(AnalysisPlugin[SobolConfig]):
         if target >= runtime.metadata.output_dimension:
             raise IncompatibleAnalysisError("The requested output target does not exist.")
         dimension = runtime.metadata.input_dimension
-        compute_second_order = (
-            config.second_order if config.second_order is not None else dimension <= 10
+        compute_second_order = bool(config.second_order)
+        base_sample_size = config.base_sample_size or min(
+            DEFAULT_SOBOL_BASE_SIZE, maximum_sobol_base_size(dimension, compute_second_order)
         )
         ot.RandomGenerator.SetSeed(config.seed)
         experiment = ot.SobolIndicesExperiment(
-            runtime.problem, config.base_sample_size, compute_second_order
+            runtime.problem, base_sample_size, compute_second_order
         )
         input_design = experiment.generate()
-        complete_output = runtime.model(input_design)
-        output_design = complete_output.getMarginal(target)
+        output_design = runtime.model.getMarginal(target)(input_design)
         if float(output_design.computeVariance()[0]) <= ot.SpecFunc.ScalarEpsilon:
             raise IncompatibleAnalysisError("Sobol analysis is undefined for a constant output.")
-        algorithm = ot.SaltelliSensitivityAlgorithm(
-            input_design, output_design, config.base_sample_size
-        )
+        algorithm = ot.SaltelliSensitivityAlgorithm(input_design, output_design, base_sample_size)
         first = algorithm.getFirstOrderIndices()
         total = algorithm.getTotalOrderIndices()
         first_interval = algorithm.getFirstOrderIndicesInterval()
@@ -106,7 +155,7 @@ class SobolPlugin(AnalysisPlugin[SobolConfig]):
         return (
             AnalysisPayload(
                 metrics={
-                    "base_sample_size": config.base_sample_size,
+                    "base_sample_size": base_sample_size,
                     "model_evaluations": evaluations,
                     "sum_first_order": float(sum(first)),
                     "sum_total_order": float(sum(total)),

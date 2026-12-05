@@ -21,7 +21,9 @@ from uncertaintycat_core.contracts import (
 from uncertaintycat_core.errors import IncompatibleAnalysisError
 from uncertaintycat_core.model import ModelRuntime, compile_model
 from uncertaintycat_core.plugins.gpr import GprConfig, fit_gpr
+from uncertaintycat_core.plugins.gpr import plugin as gpr_plugin
 from uncertaintycat_core.plugins.pce import PceConfig, fit_pce
+from uncertaintycat_core.plugins.pce import plugin as pce_plugin
 
 
 class SurrogateSerializationRequest(StrictModel):
@@ -57,14 +59,14 @@ def serialize_surrogate(request: SurrogateSerializationRequest) -> dict[str, Any
             {**analysis.config, "seed": request.seed, "output_targets": analysis.output_targets}
         )
         result, _ = fit_pce(runtime, pce_config)
-        plugin_version = "2.0.0"
+        plugin_version = pce_plugin.version
         result_type = "FunctionalChaosResult"
     elif request.method == "gpr":
         gpr_config = GprConfig.model_validate(
             {**analysis.config, "seed": request.seed, "output_targets": analysis.output_targets}
         )
         result, _, _ = fit_gpr(runtime, gpr_config)
-        plugin_version = "2.0.0"
+        plugin_version = gpr_plugin.version
         result_type = "GaussianProcessRegressionResult"
     else:  # pragma: no cover - protected by the request contract
         raise IncompatibleAnalysisError("Only PCE and GPR results can be promoted.")

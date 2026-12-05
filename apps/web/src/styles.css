@@ -925,6 +925,19 @@ code {
 .composer-controls select {
   min-width: 150px;
 }
+.sobol-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  width: 100%;
+}
+.sobol-settings input[type="checkbox"] {
+  min-width: 0;
+}
+.sobol-settings + p {
+  margin: 0;
+}
 .hsic-method-comparison {
   display: grid;
   gap: 12px;

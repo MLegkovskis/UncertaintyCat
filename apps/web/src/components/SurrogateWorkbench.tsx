@@ -1,5 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ModelVersion, SurrogateModel } from "@uncertaintycat/contracts";
+import {
+  DEFAULT_PCE_VALIDATION,
+  designConfigurationError,
+  MAXIMUM_PCE_VALIDATION,
+  MINIMUM_PCE_TRAINING,
+  MINIMUM_PCE_VALIDATION,
+  pceBudget,
+  starterPceDegree,
+  type ModelVersion,
+  type SurrogateModel,
+} from "@uncertaintycat/contracts";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -13,11 +23,13 @@ export type GprTrend = "CONSTANT" | "LINEAR";
 export function SurrogateWorkbench({ model, projectId }: { model: ModelVersion; projectId: string }) {
   const client = useQueryClient();
   const [method, setMethod] = useState<"pce" | "gpr">("gpr");
-  const [sampleSize, setSampleSize] = useState(256);
-  const [validationSize, setValidationSize] = useState(256);
+  const [gprTrainingSize, setGprTrainingSize] = useState(256);
+  const [pceTrainingSize, setPceTrainingSize] = useState<number>();
+  const [validationSize, setValidationSize] = useState(DEFAULT_PCE_VALIDATION);
   const [sparse, setSparse] = useState(true);
   const [outputTarget, setOutputTarget] = useState(0);
-  const [pceDegree, setPceDegree] = useState(3);
+  const dimension = model.metadata.input_dimension;
+  const [pceDegree, setPceDegree] = useState(() => starterPceDegree(dimension));
   const [gprKernel, setGprKernel] = useState<GprKernel>("MATERN_2_5");
   const [gprTrend, setGprTrend] = useState<GprTrend>("CONSTANT");
   const [current, setCurrent] = useState<SurrogateModel>();
@@ -30,16 +42,23 @@ export function SurrogateWorkbench({ model, projectId }: { model: ModelVersion; 
   const incompatibility = recommendation?.status === "incompatible"
     ? recommendation.compatibility_warnings.join(" ") || "This method is incompatible with the selected model."
     : undefined;
-  const minimumTraining = method === "gpr" ? 16 : 30;
-  const maximumTraining = method === "gpr" ? 512 : 10_000;
-  const configurationError = !Number.isInteger(sampleSize) || sampleSize < minimumTraining || sampleSize > maximumTraining
-    ? `Choose ${minimumTraining}–${maximumTraining.toLocaleString()} whole training evaluations for ${method.toUpperCase()}.`
-    : !Number.isInteger(validationSize) || validationSize < 20 || validationSize > 2_000
-      ? "Choose 20–2,000 whole independent validation evaluations."
-      : method === "pce" && (!Number.isInteger(pceDegree) || pceDegree < 1 || pceDegree > 12)
-        ? "Choose a whole PCE degree from 1 to 12."
-        : method === "gpr" && gprTrend === "LINEAR" && sampleSize <= model.metadata.input_dimension + 1
-          ? `A linear GPR trend requires more than ${model.metadata.input_dimension + 1} training points for this model.`
+  const degreeIsValid = Number.isInteger(pceDegree) && pceDegree >= 1 && pceDegree <= 12;
+  const pcePlan = pceBudget(dimension, degreeIsValid ? pceDegree : 1);
+  const pceBasisFits = degreeIsValid && pcePlan.terms <= pcePlan.maximumTerms;
+  const minimumTraining = method === "gpr" ? 16 : MINIMUM_PCE_TRAINING;
+  const maximumTraining = method === "gpr" ? 512 : pceBasisFits ? pcePlan.maximumTraining : undefined;
+  const sampleSize = method === "gpr" ? gprTrainingSize : (pceTrainingSize ?? pcePlan.suggestedTraining);
+  const config = method === "pce"
+    ? { degree: pceDegree, training_size: sampleSize, validation_size: validationSize, sparse }
+    : { training_size: sampleSize, validation_size: validationSize, kernel: gprKernel, trend: gprTrend };
+  const configurationError = method === "pce"
+    ? designConfigurationError("pce", config, dimension)
+    : !Number.isInteger(sampleSize) || sampleSize < 16 || sampleSize > 512
+      ? "Choose 16–512 whole training evaluations for GPR."
+      : !Number.isInteger(validationSize) || validationSize < MINIMUM_PCE_VALIDATION || validationSize > MAXIMUM_PCE_VALIDATION
+        ? "Choose 20–2,000 whole independent validation evaluations."
+        : gprTrend === "LINEAR" && sampleSize <= dimension + 1
+          ? `A linear GPR trend requires more than ${dimension + 1} training points for this model.`
           : undefined;
   const selectCandidate = (candidate?: SurrogateModel) => {
     setCurrent(candidate);
@@ -51,13 +70,11 @@ export function SurrogateWorkbench({ model, projectId }: { model: ModelVersion; 
     mutationFn: () => {
       if (incompatibility || configurationError) throw new Error(incompatibility ?? configurationError);
       return api.createSurrogate(model.id, {
-      method,
-      config: method === "pce"
-        ? { degree: pceDegree, training_size: sampleSize, validation_size: validationSize, sparse }
-        : { training_size: sampleSize, validation_size: validationSize, kernel: gprKernel, trend: gprTrend },
-      outputTarget,
-      seed: 42,
-    });
+        method,
+        config,
+        outputTarget,
+        seed: 42,
+      });
     },
     onSuccess: async ({ surrogate }) => {
       setCurrent(surrogate); setAcknowledge(false); setReason(""); setError(undefined);
@@ -84,14 +101,20 @@ export function SurrogateWorkbench({ model, projectId }: { model: ModelVersion; 
       </div>
       <div className="surrogate-controls">
         <label><span>Method</span><select aria-label="Method" value={method} onChange={(event) => setMethod(event.target.value as "pce" | "gpr")}><option value="gpr">Gaussian process regression</option><option value="pce">Polynomial chaos expansion</option></select></label>
-        <label><span>Training budget</span><input type="number" min={minimumTraining} max={maximumTraining} aria-describedby="surrogate-budget-help" value={sampleSize} onChange={(event) => setSampleSize(Number(event.target.value))} /></label>
-        <label><span>Validation budget</span><input type="number" min="20" max="2000" aria-describedby="surrogate-budget-help" value={validationSize} onChange={(event) => setValidationSize(Number(event.target.value))} /></label>
+        <label><span>Training evaluations</span><input type="number" min={minimumTraining} max={maximumTraining} aria-describedby="surrogate-budget-help" value={Number.isFinite(sampleSize) ? sampleSize : ""} onChange={(event) => (method === "gpr" ? setGprTrainingSize : setPceTrainingSize)(event.target.valueAsNumber)} /></label>
+        <label><span>Hold-out evaluations</span><input type="number" min={MINIMUM_PCE_VALIDATION} max={MAXIMUM_PCE_VALIDATION} aria-describedby="surrogate-budget-help" value={Number.isFinite(validationSize) ? validationSize : ""} onChange={(event) => setValidationSize(event.target.valueAsNumber)} /></label>
         {model.metadata.output_dimension > 1 && <label><span>Output</span><select value={outputTarget} onChange={(event) => setOutputTarget(Number(event.target.value))}>{model.metadata.outputs.map((output) => <option key={output.index} value={output.index}>{output.name}</option>)}</select></label>}
-        {method === "pce" ? <label><span>PCE total degree</span><input type="number" min="1" max="12" aria-describedby="surrogate-method-help" value={pceDegree} onChange={(event) => setPceDegree(Number(event.target.value))} /></label> : <><label><span>GPR kernel</span><select aria-describedby="surrogate-method-help" value={gprKernel} onChange={(event) => setGprKernel(event.target.value as GprKernel)}><option value="MATERN_1_5">Matérn 3/2</option><option value="MATERN_2_5">Matérn 5/2</option><option value="SQUARED_EXPONENTIAL">Squared exponential</option></select></label><label><span>GPR trend</span><select aria-describedby="surrogate-method-help" value={gprTrend} onChange={(event) => setGprTrend(event.target.value as GprTrend)}><option value="CONSTANT">Constant</option><option value="LINEAR">Linear</option></select></label></>}
+        {method === "pce" ? <label><span>PCE total degree</span><input type="number" min="1" max="12" aria-describedby="surrogate-method-help" value={Number.isFinite(pceDegree) ? pceDegree : ""} onChange={(event) => setPceDegree(event.target.valueAsNumber)} /></label> : <><label><span>GPR kernel</span><select aria-describedby="surrogate-method-help" value={gprKernel} onChange={(event) => setGprKernel(event.target.value as GprKernel)}><option value="MATERN_1_5">Matérn 3/2</option><option value="MATERN_2_5">Matérn 5/2</option><option value="SQUARED_EXPONENTIAL">Squared exponential</option></select></label><label><span>GPR trend</span><select aria-describedby="surrogate-method-help" value={gprTrend} onChange={(event) => setGprTrend(event.target.value as GprTrend)}><option value="CONSTANT">Constant</option><option value="LINEAR">Linear</option></select></label></>}
       </div>
       {method === "pce" && <label className="confirmation-check"><input type="checkbox" checked={sparse} onChange={(event) => setSparse(event.target.checked)} /><span>Use sparse polynomial selection</span></label>}
-      <p id="surrogate-budget-help" className="muted-copy">Training evaluates the source model to fit the candidate; validation uses a separate hold-out sample. {method === "gpr" ? "Exact GPR allows 16–512 training points because fitting cost grows cubically." : "This studio allows 30–10,000 training points for PCE."} Validation allows 20–2,000 points. The requested total is {(sampleSize + validationSize).toLocaleString()} source-model evaluations.</p>
-      <p id="surrogate-method-help" className="muted-copy">{method === "gpr" ? "The kernel describes response smoothness: Matérn 3/2 is less smooth than Matérn 5/2; squared exponential assumes a very smooth response. The constant or linear trend describes the broad response before the Gaussian-process correction." : "Total degree (1–12) limits the polynomial basis; higher degree can increase fitting cost and overfitting. Sparse selection retains a subset of that basis. Independent continuous inputs are required."}</p>
+      <p id="surrogate-budget-help" className="muted-copy">
+        {!configurationError && <><strong>{(sampleSize + validationSize).toLocaleString()} source-model evaluations.</strong>{" "}</>}
+        Hold-out observations are drawn independently for validation. {method === "gpr" && "Exact GPR allows 16–512 training points because fitting cost grows cubically."}
+        {method === "pce" && pceBasisFits && `This degree gives ${pcePlan.terms.toLocaleString()} candidate terms. Start with ${pcePlan.suggestedTraining.toLocaleString()} training points, then check the hold-out evidence.`}
+        {method === "pce" && pceBasisFits && pceTrainingSize !== undefined && pceTrainingSize !== pcePlan.suggestedTraining &&
+          <>{" "}<button className="button secondary small" type="button" onClick={() => setPceTrainingSize(undefined)}>Use starting budget</button></>}
+      </p>
+      <p id="surrogate-method-help" className="muted-copy">{method === "gpr" ? "Matérn 3/2 allows a rougher response than Matérn 5/2. Squared exponential assumes a very smooth response. The trend describes the broad response before the Gaussian-process correction." : "Higher total degree adds interaction and curvature terms. Sparse selection fits a subset of the candidate terms. This basis requires independent continuous inputs."}</p>
       {(incompatibility || configurationError) && <p className="inline-error" role="alert">{incompatibility ?? configurationError}</p>}
       <button className="button primary" onClick={() => build.mutate()} disabled={build.isPending || Boolean(incompatibility || configurationError)}>{build.isPending ? "Building and validating…" : `Build ${method.toUpperCase()} candidate`}</button>
       {current && guidance && (

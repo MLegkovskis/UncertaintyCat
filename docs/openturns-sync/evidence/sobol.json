@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "2.0.0",
+  "pluginKey": "sobol",
+  "pluginVersion": "2.1.0",
+  "resultSchemaVersion": "1.0.0",
+  "openturnsVersion": "1.28",
+  "upstreamEvidence": [
+    {
+      "kind": "implementation",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/lib/src/Uncertainty/Algorithm/Sensitivity/SobolIndicesExperiment.cxx"
+    },
+    {
+      "kind": "benchmark",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/python/doc/pyplots/SaltelliSensitivityAlgorithm.py"
+    }
+  ],
+  "benchmarkTests": [
+    "tests/core/test_design_budgets.py::test_sobol_two_input_interaction_matches_analytical_variance"
+  ],
+  "applicabilityTests": [
+    "tests/core/test_plugins.py::test_sobol_rejects_dependent_inputs",
+    "tests/core/test_design_budgets.py::test_sobol_interaction_scope_and_dimension_are_enforced"
+  ],
+  "resourceModel": {
+    "bounded": true,
+    "complexity": "O(N*d) design rows and O(N*d^2) input cells",
+    "formula": "rows = N * (2 + d + (d if second order and d != 2 else 0)); rows <= 50000 and rows * d <= 2000000",
+    "unit": "exact model-evaluation rows and input design cells",
+    "upstreamDerivation": "SobolIndicesExperiment allocates A and B, then one mixed block per dimension. The reversed blocks for pairwise interactions reuse the first design when there are exactly two inputs.",
+    "independentOracleTest": "tests/core/test_design_budgets.py::test_sobol_design_matches_open_turns_generated_rows",
+    "boundaryTests": [
+      "tests/core/test_design_budgets.py::test_sobol_budget_admits_largest_default_and_rejects_first_excess_before_sampling",
+      "tests/core/test_design_budgets.py::test_sobol_interaction_scope_and_dimension_are_enforced"
+    ],
+    "auditAnswers": {
+      "hiddenLoopNesting": "The model is evaluated once per generated row. Each row contains all dimensions. Bootstrap and optional pairwise index computations add CPU after sampling.",
+      "maximumConfiguration": "At 64 inputs the main-effects limit is 473 base rows, producing 31,218 evaluations and 1,997,952 input cells. A request for 474 is rejected before sampling.",
+      "uiMaximumDimension": "At 64 inputs the starting design uses 473 base rows without pairwise interactions. The pairwise option is available at two through ten inputs."
+    }
+  },
+  "interpretationBoundaries": [
+    "Saltelli estimates and their intervals describe finite-sample evidence under independent inputs. Use convergence or replication to assess precision for a decision.",
+    "A total-minus-first difference includes interactions of all orders involving that input. The optional matrix contains pairwise contributions. Finite-sample estimates and intervals may fall outside the theoretical unit range."
+  ],
+  "uiTests": [
+    "apps/web/src/analysisConfig.test.ts#shows the exact Sobol evaluation count and bounds the maximum-dimensional default"
+  ]
+}

@@ -1,4 +1,10 @@
-import { boundedSubsetConfigSchema } from "@uncertaintycat/contracts";
+import {
+  boundedSubsetConfigSchema,
+  designConfigurationError,
+  pceBudget,
+  sobolBudget,
+  starterPceDegree,
+} from "@uncertaintycat/contracts";
 import { describe, expect, it } from "vitest";
 
 import { ANALYSIS_DEFAULTS, analysisConfig } from "./analysisConfig";
@@ -32,6 +38,26 @@ function assessedLimits(capability: "hsic" | "target_hsic", maximum: number) {
 }
 
 describe("analysis request defaults", () => {
+  it("shows the exact Sobol evaluation count and bounds the maximum-dimensional default", () => {
+    expect(sobolBudget(2, true, 1000).evaluations).toBe(4_000);
+    expect(sobolBudget(3, true, 1000).evaluations).toBe(8_000);
+    expect(sobolBudget(64, false)).toEqual({ baseSize: 473, maximum: 473, evaluations: 31_218 });
+    expect(designConfigurationError("sobol", { base_sample_size: 474 }, 64)).toMatch(/at most 473/);
+    expect(designConfigurationError("sobol", { second_order: true }, 11)).toMatch(/between 2 and 10/);
+    expect(analysisConfig("sobol", 20_000, {}, subset, targetRegion)).toEqual({ second_order: false });
+  });
+
+  it("chooses a bounded PCE starting design and rejects excess terms or dense undersampling", () => {
+    expect(starterPceDegree(3)).toBe(3);
+    expect(starterPceDegree(20)).toBe(2);
+    expect(starterPceDegree(64)).toBe(1);
+    expect(pceBudget(64, 1)).toMatchObject({ terms: 65, suggestedTraining: 256 });
+    expect(designConfigurationError("pce", {}, 64)).toBeUndefined();
+    expect(designConfigurationError("pce", { degree: 3 }, 13)).toMatch(/560 candidate terms/);
+    expect(designConfigurationError("pce", { degree: 3, training_size: 2305 }, 12)).toMatch(/at most 2,304/);
+    expect(designConfigurationError("pce", { degree: 3, training_size: 455, sparse: false }, 12)).toMatch(/more than 455/);
+  });
+
   it("caps HSIC at the validated sample limit", () => {
     const config = analysisConfig("hsic", 1_000, assessedLimits("hsic", 400), subset, targetRegion);
     expect(config).toEqual({ sample_size: 400, permutations: 100 });

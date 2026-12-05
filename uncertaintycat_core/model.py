@@ -91,9 +91,12 @@ def preflight_source(source: str) -> None:
                     f"Import '{root or '<relative>'}' is not in the curated scientific runtime.",
                     details={"allowed_imports": sorted(ALLOWED_IMPORT_ROOTS)},
                 )
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            if node.func.id in BLOCKED_CALLS:
-                raise UnsafeModelError(f"Call to '{node.func.id}' is not allowed in model source.")
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in BLOCKED_CALLS
+        ):
+            raise UnsafeModelError(f"Call to '{node.func.id}' is not allowed in model source.")
 
 
 def _description(values: Any, size: int, prefix: str) -> list[str]:

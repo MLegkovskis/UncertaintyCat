@@ -110,13 +110,14 @@ export function RunPage() {
             <button
               className="button secondary small"
               onClick={() => rerun.mutate()}
-              disabled={rerun.isPending}
+              disabled={rerun.isPending || Boolean(run.exactRerunUnavailableReason)}
             >
               <RotateCcw /> {rerun.isPending ? "Starting…" : "Rerun exact"}
             </button>
           )}
         </div>
       </div>
+      {run.exactRerunUnavailableReason && <p className="table-note">Exact rerun unavailable. {run.exactRerunUnavailableReason}</p>}
       {query.isError && <div className="error-banner" role="alert"><p>Progress updates stopped. The task states below are the last received snapshot. {query.error.message}</p><button className="button secondary" type="button" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry progress</button></div>}
       {(cancel.isError || rerun.isError) && <div className="error-banner" role="alert">{cancel.isError ? `Cancellation failed. ${cancel.error.message}` : `The exact rerun could not start. ${rerun.error?.message}`} Saved numerical evidence is retained. Review the current status before retrying.</div>}
       {run && (

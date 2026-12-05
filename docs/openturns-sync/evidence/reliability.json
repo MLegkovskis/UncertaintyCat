@@ -3,16 +3,16 @@
   "pluginKey": "reliability",
   "pluginVersion": "3.0.0",
   "resultSchemaVersion": "1.0.0",
-  "openturnsVersion": "1.27.post1",
+  "openturnsVersion": "1.28",
   "scope": "Corrected SUBSET_SAMPLING path only; other reliability algorithms are unchanged and are not certified by this envelope.",
   "upstreamEvidence": [
     {
       "kind": "implementation",
-      "url": "https://github.com/openturns/openturns/blob/772da39d3324517acedd6068da1bff3bec9b0345/lib/src/Uncertainty/Algorithm/Simulation/SubsetSampling.cxx"
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/lib/src/Uncertainty/Algorithm/Simulation/SubsetSampling.cxx"
     },
     {
       "kind": "benchmark",
-      "url": "https://github.com/openturns/openturns/blob/772da39d3324517acedd6068da1bff3bec9b0345/python/test/t_SubsetSampling_R-S.py"
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/python/test/t_SubsetSampling_R-S.py"
     },
     {
       "kind": "upstream-change",

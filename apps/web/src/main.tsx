@@ -8,6 +8,25 @@ import { ThemeProvider } from "./components/Theme";
 import "./styles.css";
 import "katex/dist/katex.min.css";
 
+window.addEventListener("vite:preloadError", (event) => {
+  const failure = (event as Event & { payload?: Error }).payload;
+  const route = window.location.pathname;
+  const retainedPage = /^\/(?:runs|reports|shared|operator\/reports)\/[^/]+\/?$/.test(route);
+  if (!navigator.onLine || !retainedPage || !/\/assets\/(?:RunPage|ReportPage)-[\w-]+\.js\b/.test(failure?.message ?? ""))
+    return;
+  // Revalidate the HTML once when a deployment retired a lazy report or run page.
+  try {
+    const key = "uncertaintycat:route-chunk-reload";
+    const previous = Number(sessionStorage.getItem(key) ?? 0);
+    if (Date.now() - previous < 30_000) return;
+    sessionStorage.setItem(key, String(Date.now()));
+  } catch {
+    return;
+  }
+  event.preventDefault();
+  window.location.reload();
+});
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false },

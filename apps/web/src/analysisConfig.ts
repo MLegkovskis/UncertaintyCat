@@ -31,6 +31,7 @@ export function analysisConfig(
     operator: "<=" | ">=";
     permutations: number;
   },
+  sobol: { base_sample_size?: number; second_order: boolean } = { second_order: false },
 ): Record<string, unknown> {
   switch (key) {
     case "ancova":
@@ -43,7 +44,7 @@ export function analysisConfig(
         ancova_sample_size: Math.max(128, Math.min(sampleSize * 2, 20_000)),
       };
     case "sobol":
-      return { base_sample_size: Math.max(64, sampleSize) };
+      return sobol;
     case "taylor":
       return { validation_size: Math.max(64, Math.min(sampleSize, 5_000)) };
     case "reliability":

@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "2.0.0",
+  "pluginKey": "pce",
+  "pluginVersion": "2.1.0",
+  "resultSchemaVersion": "1.0.0",
+  "openturnsVersion": "1.28",
+  "upstreamEvidence": [
+    {
+      "kind": "implementation",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/lib/src/Uncertainty/Algorithm/MetaModel/FunctionalChaos/FunctionalChaosAlgorithm.cxx"
+    },
+    {
+      "kind": "implementation",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/lib/src/Base/Func/LARS.cxx"
+    },
+    {
+      "kind": "benchmark",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/python/test/t_FunctionalChaosSobolIndices_std.py"
+    }
+  ],
+  "benchmarkTests": [
+    "tests/core/test_design_budgets.py::test_pce_recovers_known_polynomial_and_sobol_variance",
+    "tests/core/test_surrogate.py::test_surrogate_study_xml_round_trip_and_explicit_execution"
+  ],
+  "applicabilityTests": [
+    "tests/core/test_design_budgets.py::test_pce_default_at_maximum_dimension_and_first_oversize_design"
+  ],
+  "resourceModel": {
+    "bounded": true,
+    "complexity": "O(training rows * candidate terms) design storage, iterative LARS or dense least squares",
+    "formula": "terms = choose(d + degree, degree); terms <= 512 and training rows * terms <= 1048576; dense training rows > terms",
+    "unit": "candidate terms and design matrix cells",
+    "upstreamDerivation": "FixedStrategy uses the linear enumeration through total degree, including the constant. OpenTURNS evaluates candidate basis terms on the training design. LARS searches at most min(terms, training rows minus one) stages.",
+    "independentOracleTest": "tests/core/test_design_budgets.py::test_pce_terms_match_explicit_multi_index_enumeration",
+    "boundaryTests": [
+      "tests/core/test_design_budgets.py::test_pce_default_at_maximum_dimension_and_first_oversize_design",
+      "tests/core/test_design_budgets.py::test_pce_recovers_known_polynomial_and_sobol_variance"
+    ],
+    "auditAnswers": {
+      "hiddenLoopNesting": "The resource guard caps matrix size and search stages. OpenTURNS performs repeated basis evaluation, least-squares updates and candidate scoring. Cell count is an admission envelope rather than a duration estimate.",
+      "maximumConfiguration": "Degree three grows from 455 candidate terms at dimension 12 to 560 at dimension 13 and is rejected. At 455 terms, 2,304 training points fit the design cap and 2,305 are rejected.",
+      "uiMaximumDimension": "At 64 inputs the starter uses degree one with 65 terms, 256 training evaluations and 256 independent hold-out evaluations."
+    }
+  },
+  "interpretationBoundaries": [
+    "The starting training budget is a heuristic. Hold-out Q² and errors measure performance on draws from the declared distribution. Tail and application-specific error require targeted evidence.",
+    "PCE Sobol indices describe the fitted approximation under independent continuous inputs. Compare with direct evidence where the approximation affects a decision."
+  ],
+  "uiTests": [
+    "apps/web/src/analysisConfig.test.ts#chooses a bounded PCE starting design and rejects excess terms or dense undersampling"
+  ]
+}

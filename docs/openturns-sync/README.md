@@ -1,5 +1,11 @@
 # Autonomous OpenTURNS capability synchronization
 
+The current reviewed stable pair is OpenTURNS `1.28` and OTMorris `0.21`.
+The [December engine and design review](2026-12-05-engine-and-designs.md) records the pin change,
+artifact compatibility and Sobol/PCE resource checks. Compare paired wheel availability and
+old promoted XML before proposing a future release. Each new result records its engine version,
+and exact reruns require that recorded version.
+
 This is the operating manual and copy-paste agent brief for keeping UncertaintyCat scientifically aligned
 with relevant OpenTURNS development. It was written after completing the workflow once for real: the
 2026-08-21 intake reviewed OpenTURNS `1.27.post1` and the then-current upstream default branch, selected the

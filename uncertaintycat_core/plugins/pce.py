@@ -2,10 +2,25 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import openturns as ot
 from pydantic import Field
 
 from uncertaintycat_core.contracts import AnalysisPayload, SeriesData, StrictModel, TableData
+from uncertaintycat_core.design_budgets import (
+    DEFAULT_PCE_VALIDATION,
+    MAXIMUM_DESIGN_DIMENSION,
+    MAXIMUM_PCE_DESIGN_CELLS,
+    MAXIMUM_PCE_TERMS,
+    MAXIMUM_PCE_TRAINING,
+    MAXIMUM_PCE_VALIDATION,
+    MINIMUM_PCE_TRAINING,
+    MINIMUM_PCE_VALIDATION,
+    pce_term_count,
+    starter_pce_degree,
+    starter_pce_training,
+)
 from uncertaintycat_core.errors import IncompatibleAnalysisError
 from uncertaintycat_core.model import ModelRuntime
 from uncertaintycat_core.plugins.base import AnalysisPlugin
@@ -13,9 +28,13 @@ from uncertaintycat_core.plugins.sobol import SobolPlugin
 
 
 class PceConfig(StrictModel):
-    degree: int = Field(default=3, ge=1, le=12)
-    training_size: int = Field(default=1000, ge=30, le=200_000)
-    validation_size: int = Field(default=500, ge=20, le=50_000)
+    degree: int | None = Field(default=None, ge=1, le=12)
+    training_size: int | None = Field(
+        default=None, ge=MINIMUM_PCE_TRAINING, le=MAXIMUM_PCE_TRAINING
+    )
+    validation_size: int = Field(
+        default=DEFAULT_PCE_VALIDATION, ge=MINIMUM_PCE_VALIDATION, le=MAXIMUM_PCE_VALIDATION
+    )
     sparse: bool = True
     seed: int = Field(default=42, ge=0)
     output_targets: list[int] = Field(default_factory=list, max_length=1)
@@ -23,7 +42,7 @@ class PceConfig(StrictModel):
 
 class PcePlugin(AnalysisPlugin[PceConfig]):
     key = "pce"
-    version = "2.0.0"
+    version = "2.1.0"
     name = "Polynomial Chaos Surrogate"
     category = "Surrogate"
     description = "Fit and independently validate a polynomial chaos metamodel."
@@ -37,22 +56,48 @@ class PcePlugin(AnalysisPlugin[PceConfig]):
     config_model = PceConfig
 
     def applicability_warnings(self, runtime: ModelRuntime, config: PceConfig) -> list[str]:
-        if not runtime.problem.isContinuous():
-            raise IncompatibleAnalysisError(
-                "Polynomial chaos currently requires continuous input marginals."
-            )
-        if not SobolPlugin._is_independent(runtime.problem):
-            raise IncompatibleAnalysisError(
-                "This polynomial-chaos basis requires independent input marginals."
-            )
+        plan_pce(runtime, config)
         return []
 
+    def model_incompatibility_reasons(self, runtime: ModelRuntime) -> list[tuple[str, str]]:
+        issues = super().model_incompatibility_reasons(runtime)
+        if not runtime.problem.isContinuous():
+            issues.append(
+                (
+                    "CONTINUOUS_INPUTS_REQUIRED",
+                    "Polynomial chaos requires continuous input marginals.",
+                )
+            )
+        if runtime.metadata.input_dimension > MAXIMUM_DESIGN_DIMENSION:
+            issues.append(
+                (
+                    "PCE_DIMENSION_LIMIT",
+                    "Polynomial chaos is limited to 64 inputs. Use screening to reduce the model.",
+                )
+            )
+        return issues
+
+    def safe_model_config(
+        self, runtime: ModelRuntime
+    ) -> dict[str, str | int | float | bool | None]:
+        dimension = runtime.metadata.input_dimension
+        if dimension > MAXIMUM_DESIGN_DIMENSION:
+            return {}
+        degree = starter_pce_degree(dimension)
+        return {
+            "default_degree": degree,
+            "default_training_size": starter_pce_training(pce_term_count(dimension, degree)),
+            "default_validation_size": DEFAULT_PCE_VALIDATION,
+            "maximum_basis_size": MAXIMUM_PCE_TERMS,
+            "maximum_design_cells": MAXIMUM_PCE_DESIGN_CELLS,
+        }
+
     def run(self, runtime: ModelRuntime, config: PceConfig) -> tuple[AnalysisPayload, int]:
-        result, basis_size = fit_pce(runtime, config)
-        target = config.output_targets[0] if config.output_targets else 0
+        result, design = fit_pce(runtime, config)
+        target = design.target
         ot.RandomGenerator.SetSeed(config.seed + 1)
         validation_x = runtime.problem.getSample(config.validation_size)
-        observed_sample = runtime.model(validation_x).getMarginal(target)
+        observed_sample = runtime.model.getMarginal(target)(validation_x)
         predicted_sample = result.getMetaModel()(validation_x)
         if float(observed_sample.computeVariance()[0]) <= ot.SpecFunc.ScalarEpsilon:
             raise IncompatibleAnalysisError(
@@ -71,10 +116,10 @@ class PcePlugin(AnalysisPlugin[PceConfig]):
             reverse=True,
         )[:100]
         metrics: dict[str, str | int | float | bool | None] = {
-            "degree": config.degree,
-            "training_size": config.training_size,
+            "degree": design.degree,
+            "training_size": design.training_size,
             "validation_size": config.validation_size,
-            "basis_size": int(basis_size),
+            "basis_size": design.basis_size,
             "retained_terms": len(coefficients),
             "validation_q2": q2,
             "validation_rmse": rmse,
@@ -127,22 +172,63 @@ class PcePlugin(AnalysisPlugin[PceConfig]):
                 "output": runtime.metadata.outputs[target].name,
                 "sparse_selection": config.sparse,
             },
-        ), config.training_size + config.validation_size
+        ), design.training_size + config.validation_size
 
 
-def fit_pce(runtime: ModelRuntime, config: PceConfig) -> tuple[ot.FunctionalChaosResult, int]:
-    """Fit the exact PCE persisted by Surrogate Studio."""
-    plugin.applicability_warnings(runtime, config)
+@dataclass(frozen=True)
+class PceDesign:
+    degree: int
+    basis_size: int
+    training_size: int
+    target: int
+
+
+def plan_pce(runtime: ModelRuntime, config: PceConfig) -> PceDesign:
+    issues = plugin.model_incompatibility_reasons(runtime)
+    if issues:
+        raise IncompatibleAnalysisError(issues[0][1])
+    if not SobolPlugin._is_independent(runtime.problem):
+        raise IncompatibleAnalysisError("Polynomial chaos requires independent input marginals.")
     target = config.output_targets[0] if config.output_targets else 0
-    if target >= runtime.metadata.output_dimension:
+    if target < 0 or target >= runtime.metadata.output_dimension:
         raise IncompatibleAnalysisError("The requested output target does not exist.")
+    dimension = runtime.metadata.input_dimension
+    degree = config.degree or starter_pce_degree(dimension)
+    terms = pce_term_count(dimension, degree)
+    if terms > MAXIMUM_PCE_TERMS:
+        raise IncompatibleAnalysisError(
+            f"Degree {degree} across {dimension} inputs requires {terms:,} candidate terms. "
+            f"Reduce the degree or inputs to stay within {MAXIMUM_PCE_TERMS} terms."
+        )
+    training = config.training_size or starter_pce_training(terms)
+    maximum_training = min(MAXIMUM_PCE_TRAINING, MAXIMUM_PCE_DESIGN_CELLS // terms)
+    if training > maximum_training:
+        raise IncompatibleAnalysisError(
+            f"This basis allows at most {maximum_training:,} training evaluations. "
+            "Reduce the training budget or the polynomial degree."
+        )
+    if not config.sparse and training <= terms:
+        raise IncompatibleAnalysisError(
+            f"Dense PCE needs more than {terms:,} training points for this basis. "
+            "Increase the budget, reduce the degree, or use sparse selection."
+        )
+    return PceDesign(degree, terms, training, target)
+
+
+def fit_pce(runtime: ModelRuntime, config: PceConfig) -> tuple[ot.FunctionalChaosResult, PceDesign]:
+    """Fit the exact PCE persisted by Surrogate Studio."""
+    design = plan_pce(runtime, config)
     ot.RandomGenerator.SetSeed(config.seed)
     basis = build_pce_basis(runtime.problem)
     enumeration = basis.getEnumerateFunction()
-    basis_size = enumeration.getBasisSizeFromTotalDegree(config.degree)
+    basis_size = enumeration.getBasisSizeFromTotalDegree(design.degree)
+    if basis_size != design.basis_size:
+        raise IncompatibleAnalysisError(
+            "The OpenTURNS basis size differs from the admitted design."
+        )
     strategy = ot.FixedStrategy(basis, basis_size)
-    training_x = runtime.problem.getSample(config.training_size)
-    training_y = runtime.model(training_x).getMarginal(target)
+    training_x = runtime.problem.getSample(design.training_size)
+    training_y = runtime.model.getMarginal(design.target)(training_x)
     projection = (
         ot.LeastSquaresStrategy(training_x, training_y, ot.LeastSquaresMetaModelSelectionFactory())
         if config.sparse
@@ -153,7 +239,7 @@ def fit_pce(runtime: ModelRuntime, config: PceConfig) -> tuple[ot.FunctionalChao
             training_x, training_y, runtime.problem, strategy, projection
         )
         algorithm.run()
-        return algorithm.getResult(), int(basis_size)
+        return algorithm.getResult(), design
     except Exception as exc:
         raise IncompatibleAnalysisError(
             f"PCE construction failed for this distribution and configuration: {exc}"
@@ -164,7 +250,7 @@ def build_pce_basis(distribution: ot.Distribution) -> ot.OrthogonalProductPolyno
     """Build the marginal-product basis shared by PCE-backed analyses."""
     collection = ot.PolynomialFamilyCollection(distribution.getDimension())
     for index in range(distribution.getDimension()):
-        collection[index] = ot.StandardDistributionPolynomialFactory(
+        collection[index] = ot.UniVariateDistributionPolynomialFactory(
             distribution.getMarginal(index)
         )
     return ot.OrthogonalProductPolynomialFactory(collection)

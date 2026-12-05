@@ -350,6 +350,11 @@ export function ReportPage({
         </div>
       </div>
     );
+  const openTurnsVersions = [...new Set(report.sections.flatMap((section) =>
+    section.result ? [section.result.openturns_version] : [],
+  ))];
+  const modelWorkspace = new URLSearchParams({ sourceModel: report.modelVersion.id });
+  if (report.surrogate) modelWorkspace.set("surrogate", report.surrogate.id);
   return (
     <div className="report-layout">
       <article className="report-document" ref={reportDocument}>
@@ -393,7 +398,7 @@ export function ReportPage({
                 <button
                   className="button secondary small"
                   onClick={() => rerun.mutate()}
-                  disabled={rerun.isPending}
+                  disabled={rerun.isPending || Boolean(report.exactRerunUnavailableReason)}
                 >
                   <RotateCcw /> {rerun.isPending ? "Starting…" : "Rerun exact"}
                 </button>
@@ -408,7 +413,9 @@ export function ReportPage({
             </button>
           </div>
         </header>
-        {rerun.isError && <div className="error-banner" role="alert">The exact rerun could not start. {rerun.error.message} Your retained report is unchanged; retry when ready.</div>}
+        {!shared && !operator && report.exactRerunUnavailableReason &&
+          <p className="table-note">Exact rerun unavailable. {report.exactRerunUnavailableReason} <Link to={`/studies/${report.project.id}/workspace?${modelWorkspace}`}>Configure a new run from this model</Link>.</p>}
+        {rerun.isError && <div className="error-banner" role="alert">The exact rerun could not start. {rerun.error.message}</div>}
         {pdfError && <div className="error-banner" role="alert">PDF download failed. {pdfError} Retry Download PDF, or use the data bundle for exact numerical evidence.</div>}
         {shareOpen && !shared && !operator && (
           <section className="share-dialog" role="dialog" aria-label="Share report">
@@ -435,7 +442,8 @@ export function ReportPage({
           <div>
             <strong>Reproducible numerical record</strong>
             <p>
-              {report.project.name} · {report.modelVersion.displayName} v{report.modelVersion.version} · {report.modelVersion.sourceKind} · OpenTURNS {report.model.openturns_version} · model{" "}
+              {report.project.name} · {report.modelVersion.displayName} v{report.modelVersion.version} · {report.modelVersion.sourceKind}{" "}
+              {openTurnsVersions.length > 0 && `· OpenTURNS ${openTurnsVersions.join(", ")} `}· model{" "}
               {report.model.source_hash.slice(0, 12)} ·{" "}
               {report.model.input_dimension} inputs ·{" "}
               {report.model.output_dimension} outputs

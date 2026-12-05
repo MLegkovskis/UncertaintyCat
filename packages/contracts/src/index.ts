@@ -19,6 +19,19 @@ export interface ExampleCatalogEntry {
 }
 
 export { EXAMPLE_CATALOG } from "./example-catalog.generated";
+export {
+  DEFAULT_PCE_VALIDATION,
+  designConfigurationError,
+  MAXIMUM_DESIGN_DIMENSION,
+  MAXIMUM_PCE_VALIDATION,
+  MAXIMUM_SOBOL_INTERACTION_DIMENSION,
+  MINIMUM_PCE_TRAINING,
+  MINIMUM_PCE_VALIDATION,
+  MINIMUM_SOBOL_BASE_SIZE,
+  pceBudget,
+  sobolBudget,
+  starterPceDegree,
+} from "./design-budgets";
 
 export const analysisRequestSchema = z.object({
   analysisKey: z.string().min(1),
@@ -681,6 +694,7 @@ export interface ChatMessage {
 export interface Run {
   id: string;
   reportId?: string | null;
+  exactRerunUnavailableReason?: string;
   projectId: string;
   modelVersionId: string;
   surrogateModelId?: string | null;
@@ -903,6 +917,7 @@ export interface Report {
   runId: string;
   title: string;
   status: string;
+  exactRerunUnavailableReason?: string;
   generatedAt: string;
   project: { id: string; name: string };
   modelVersion: {

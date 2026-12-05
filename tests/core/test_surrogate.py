@@ -43,7 +43,7 @@ def test_surrogate_study_xml_round_trip_and_explicit_execution(
             seed=7,
         )
     )
-    assert serialized["pluginVersion"] == "2.0.0"
+    assert serialized["pluginVersion"] == ("2.1.0" if method == "pce" else "2.0.0")
     assert serialized["sourceModelHash"] == runtime.metadata.source_hash
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "surrogate.xml"

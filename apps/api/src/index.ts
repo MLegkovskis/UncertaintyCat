@@ -8,8 +8,10 @@ import {
   createReducedModelSchema,
   createRunSchema,
   createSurrogateSchema,
+  designConfigurationError,
   distributionFitSchema,
   EXAMPLE_CATALOG,
+  type AnalysisTask,
   type Dataset,
   type DataSurrogateModel,
   type DistributionFitResult,
@@ -30,7 +32,7 @@ import { streamSSE } from "hono/streaming";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 
-import { ANALYSIS_CATALOG } from "./analysis-catalog.generated";
+import { ANALYSIS_CATALOG, OPENTURNS_VERSION, UQ_CORE_VERSION } from "./analysis-catalog.generated";
 import { createAuth, identityFor } from "./auth";
 import {
   generationFailure,
@@ -1607,6 +1609,10 @@ app.post(
         "invalid_output_target",
         "The selected surrogate output does not exist.",
       );
+    if (input.method === "pce") {
+      const reason = designConfigurationError("pce", input.config, definition.modelVersion.metadata.input_dimension);
+      if (reason) return jsonError(c, 422, "invalid_analysis_design", reason);
+    }
     if (!definition.modelVersion.assessment) {
       const assessmentResponse = await computeFetch(c.env, "/v1/validate", {
         method: "POST",
@@ -1638,6 +1644,11 @@ app.post(
         .bind(JSON.stringify(assessed.assessment), definition.modelVersion.id)
         .run();
     }
+    const recommendation = definition.modelVersion.assessment.recommendations.find(
+      (item) => item.capability === input.method,
+    );
+    if (recommendation?.status === "incompatible")
+      return jsonError(c, 422, "analysis_incompatible", recommendation.compatibility_warnings[0] ?? "The surrogate method is incompatible with this model.");
     const response = await computeFetch(c.env, "/v1/execute", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1833,7 +1844,7 @@ app.post(
         c,
         409,
         "surrogate_provenance_mismatch",
-        "Rebuilt surrogate provenance does not match its validated record.",
+        "This candidate was validated with a different model or numerical engine. Build and review a new candidate before promoting it.",
       );
     let xml: Uint8Array<ArrayBuffer>;
     try {
@@ -2310,11 +2321,23 @@ app.post(
   },
 );
 
+const currentPluginVersions = new Map(ANALYSIS_CATALOG.map(({ key, version }) => [key, version]));
+
+function exactRerunUnavailable(tasks: AnalysisTask[]) {
+  const previousEngine = tasks.find((task) => task.result && task.result.openturns_version !== OPENTURNS_VERSION)?.result?.openturns_version;
+  if (previousEngine)
+    return `This run used OpenTURNS ${previousEngine}. New runs use OpenTURNS ${OPENTURNS_VERSION}.`;
+  if (tasks.some((task) => task.result && task.result.uq_core_version !== UQ_CORE_VERSION))
+    return "This run used an earlier UncertaintyCat numerical core.";
+  if (tasks.some((task) => task.pluginVersion && task.pluginVersion !== currentPluginVersions.get(task.analysisKey)))
+    return "This run used an analysis plugin version that is no longer installed.";
+}
+
 app.post("/api/v1/runs", zValidator("json", createRunSchema), async (c) => {
   const identity = authenticatedIdentity(c);
   const input = c.req.valid("json");
   const model = await c.env.DB.prepare(
-    `SELECT m.id, m.project_id, m.assessment_json FROM model_versions m
+    `SELECT m.id, m.project_id, m.assessment_json, m.metadata_json FROM model_versions m
      JOIN projects p ON p.id = m.project_id WHERE m.id = ? AND p.owner_id = ?`,
   )
     .bind(input.modelVersionId, identity.ownerId)
@@ -2322,6 +2345,7 @@ app.post("/api/v1/runs", zValidator("json", createRunSchema), async (c) => {
       id: string;
       project_id: string;
       assessment_json: string | null;
+      metadata_json: string;
     }>();
   if (!model)
     return jsonError(c, 404, "model_not_found", "Model version not found.");
@@ -2329,7 +2353,13 @@ app.post("/api/v1/runs", zValidator("json", createRunSchema), async (c) => {
     model.assessment_json,
     null,
   );
+  const modelDimension = parseJson<ModelMetadata | null>(model.metadata_json, null)?.input_dimension;
   for (const analysis of input.analyses) {
+    const currentVersion = currentPluginVersions.get(analysis.analysisKey);
+    if (!currentVersion)
+      return jsonError(c, 422, "unknown_analysis", "This analysis is not in the OpenTURNS catalog.");
+    if (analysis.pluginVersion && analysis.pluginVersion !== currentVersion)
+      return jsonError(c, 409, "plugin_version_unavailable", `The requested version of ${analysis.analysisKey} is no longer installed.`);
     const recommendation = assessment?.recommendations.find(
       (candidate) => candidate.capability === analysis.analysisKey,
     );
@@ -2341,6 +2371,14 @@ app.post("/api/v1/runs", zValidator("json", createRunSchema), async (c) => {
         recommendation.compatibility_warnings[0] ??
           `${analysis.analysisKey} is incompatible with this validated model.`,
       );
+    }
+    if (analysis.analysisKey === "sobol" || analysis.analysisKey === "pce") {
+      if (!modelDimension)
+        return jsonError(c, 422, "model_assessment_required", "Validate the model before planning this analysis design.");
+      if (analysis.outputTargets.length > 1)
+        return jsonError(c, 422, "invalid_analysis_design", "This design requires a single output target.");
+      const reason = designConfigurationError(analysis.analysisKey, analysis.config, modelDimension);
+      if (reason) return jsonError(c, 422, "invalid_analysis_design", reason);
     }
     if (analysis.analysisKey === "reliability" && analysis.config.method === "SUBSET_SAMPLING") {
       if (analysis.outputTargets.length > 1)
@@ -2466,7 +2504,7 @@ app.post("/api/v1/runs", zValidator("json", createRunSchema), async (c) => {
         id,
         runId,
         analysis.analysisKey,
-        analysis.pluginVersion ?? null,
+        analysis.pluginVersion ?? currentPluginVersions.get(analysis.analysisKey) ?? null,
         JSON.stringify(analysis.config),
         JSON.stringify(analysis.outputTargets),
         JSON.stringify({
@@ -2557,7 +2595,7 @@ app.get("/api/v1/runs/:runId", async (c) => {
   const view = c.req.query("view") === "progress" ? "progress" : "full";
   const run = await loadOwnedRun(c.env, c.req.param("runId"), identity.ownerId, view);
   if (!run) return jsonError(c, 404, "run_not_found", "Run not found.");
-  return c.json({ run });
+  return c.json({ run: { ...run, exactRerunUnavailableReason: exactRerunUnavailable(run.tasks) } });
 });
 
 app.post("/api/v1/runs/:runId/rerun", async (c) => {
@@ -2568,6 +2606,8 @@ app.post("/api/v1/runs/:runId/rerun", async (c) => {
     identity.ownerId,
   );
   if (!sourceRun) return jsonError(c, 404, "run_not_found", "Run not found.");
+  const mismatch = exactRerunUnavailable(sourceRun.tasks);
+  if (mismatch) return jsonError(c, 409, "exact_rerun_unavailable", mismatch);
   const request = forwardedJsonRequest(c, "/api/v1/runs", {
     modelVersionId: sourceRun.modelVersionId,
     ...(sourceRun.surrogateModelId
@@ -2667,6 +2707,7 @@ async function loadRetainedReport(
     reportSurrogateContext(env, run.surrogateModelId),
   ]);
   if (!context) return null;
+  const rerunBlocker = exactRerunUnavailable(run.tasks);
   return {
     id: reportRow.id,
     runId: reportRow.run_id,
@@ -2684,6 +2725,7 @@ async function loadRetainedReport(
     },
     seed: run.seed,
     accuracyProfile: run.accuracyProfile,
+    ...(rerunBlocker ? { exactRerunUnavailableReason: rerunBlocker } : {}),
     evidenceSource: surrogate ? "surrogate" : "direct",
     surrogate: surrogate
       ? {

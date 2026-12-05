@@ -1,84 +1,47 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-09-03",
-  "uncertaintycat_openturns_pin": "1.27.post1",
-  "latest_stable_pypi_release": "1.27.post1",
+  "reviewed_at": "2026-12-05",
+  "uncertaintycat_openturns_pin": "1.28",
+  "latest_stable_pypi_release": "1.28",
   "upstream_repository": "https://github.com/openturns/openturns",
-  "upstream_default_branch_commit_reviewed": "763b0ac2e812809c92227f1a0cfd3f87ec9a612e",
-  "upstream_commit_date": "2026-09-03T16:25:03+02:00",
-  "latest_stable_upstream_tag": "v1.27.3",
-  "latest_stable_upstream_commit_reviewed": "26a63963fb71851b2d3d397a53ec1a5286ff8d62",
+  "upstream_default_branch_commit_reviewed": "70855f06d6f66dc1f0a7f28658787ef3690b8590",
+  "upstream_commit_date": "2026-11-30T09:16:12Z",
+  "latest_stable_upstream_tag": "v1.28",
+  "latest_stable_upstream_commit_reviewed": "dd883c7bdea2ffd2104398060d0a4b2b8c51034d",
   "catalog_plugin_count": 15,
   "scientific_change_policy_version": 1,
-  "scientific_evidence_manifest_count": 3,
-  "cycle_record": "docs/openturns-sync/2026-09-03-subset-sampling.md",
-  "starting_commit": "a6d855dd435e640db84c69cb1c0771e380edbb25",
+  "scientific_evidence_manifest_count": 5,
+  "cycle_record": "docs/openturns-sync/2026-12-05-engine-and-designs.md",
+  "starting_commit": "8bfd1740ca750d94e3b095cb5d0255851254943d",
   "last_delivered_candidate": {
-    "key": "reliability",
-    "name": "Bounded subset sampling and truthful termination evidence",
-    "plugin_version": "3.0.0",
+    "key": "sobol",
+    "name": "Bounded Saltelli design and dimension-aware PCE admission",
+    "plugin_version": "2.1.0",
     "result_schema_version": "1.0.0",
-    "upstream_basis": "New upstream d5448af72 explicitly forbids unsupported subset CoV stopping. Pinned SubsetSampling source and R-S tests confirm per-level rather than global sampling limits. The existing subset path now guards exact point calls and rejects incomplete-domain results without a pin upgrade.",
+    "upstream_basis": "Pinned SobolIndicesExperiment, linear enumeration and sparse least-squares sources were checked against native row counts and analytic benchmarks with OpenTURNS 1.28.",
     "decision": "implemented"
   },
   "reviewed_candidates": [
     {
-      "name": "SubsetSampling budget and termination correction",
+      "name": "OpenTURNS 1.28 and OTMorris 0.21",
       "decision": "implemented",
-      "score": 97,
-      "reason": "Reproduced a fivefold overrun and contradictory stopping claims on the fresh baseline. Stable bounded correction validates against the official R-S model and an independent analytical probability."
+      "reason": "Paired upstream stable wheels passed contract, fixed-seed, reference examples and old promoted XML compatibility checks."
     },
     {
-      "name": "StandardSpaceCrossEntropyImportanceSampling",
+      "name": "Bounded PCE and Saltelli designs",
+      "decision": "implemented",
+      "reason": "Prevent oversized production plans and make expensive evaluations and independent hold-out evidence visible up front."
+    },
+    {
+      "name": "QuantileConfidence",
       "decision": "deferred",
-      "score": 84,
-      "reason": "Stable and useful; fresh prototype confirmed adaptive population work. Repair existing reliability guarantees first, then add auxiliary-density/weight and degeneracy diagnostics."
+      "reason": "The stable API is available. A separate population-quantile coverage benchmark and a clear distinction from central output intervals are needed before admission."
     },
     {
-      "name": "LHSExperiment and LowDiscrepancyExperiment",
+      "name": "Cross-entropy importance sampling and low-discrepancy designs",
       "decision": "deferred",
-      "score": 87,
-      "reason": "Stable independent-input design closes an engineering workflow gap; stratification verified against the pin. Needs retained design identity and consumption, not a duplicate propagation estimator."
-    },
-    {
-      "name": "RankSobolSensitivityAlgorithm",
-      "decision": "rejected",
-      "score": 74,
-      "reason": "Stable and sample-efficient for first-order indices, but it assumes independent scalar inputs, overlaps the existing Sobol question, and scored 74/100 below the normal admission threshold."
-    },
-    {
-      "name": "HSICEstimatorConditionalSensitivity",
-      "decision": "deferred",
-      "score": 69,
-      "reason": "Stable weighted V-statistic, but effective-weight coverage and an unambiguous within-domain interpretation are needed; below threshold compared with existing-method correction."
-    },
-    {
-      "name": "Bootstrap NLLS parameter uncertainty",
-      "decision": "deferred",
-      "score": 73,
-      "reason": "New documentation clarifies defaults, but current calibration already explicitly disables bootstrap. Needs bounded repeated fits and empirical uncertainty validation."
-    },
-    {
-      "name": "Tail fitting and return-level workflow",
-      "decision": "deferred",
-      "score": 70,
-      "reason": "Threshold/block selection, independence assumptions and bounded profile-likelihood diagnostics require a more coherent workflow than another marginal factory."
-    },
-    {
-      "name": "Field/process/Karhunen-Loeve workflow",
-      "decision": "rejected",
-      "score": 53,
-      "reason": "Mesh and process provenance/persistence are missing from the current scalar/vector model journey."
-    },
-    {
-      "name": "Shapley effects",
-      "decision": "rejected",
-      "reason": "No stable Shapley-effect API exists in the installed OpenTURNS pin."
-    },
-    {
-      "name": "LineSampling, QuantileConfidence, Kent and new distribution factories",
-      "decision": "rejected",
-      "reason": "LineSampling and QuantileConfidence stabilized only on unreleased 1.28 development; Kent and new factories are new development functionality. None is a stable API in the installed pin."
+      "reason": "Workflows need independent baselines, evidence and bounded stopping/weight or randomized design semantics."
     }
-  ]
+  ],
+  "uncertaintycat_otmorris_pin": "0.21"
 }

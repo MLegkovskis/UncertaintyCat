@@ -6,7 +6,15 @@ import type {
   ExampleCatalogEntry,
   ModelVersion,
 } from "@uncertaintycat/contracts";
-import { boundedSubsetConfigSchema, subsetSamplingIncompatibility } from "@uncertaintycat/contracts";
+import {
+  boundedSubsetConfigSchema,
+  designConfigurationError,
+  MAXIMUM_DESIGN_DIMENSION,
+  MAXIMUM_SOBOL_INTERACTION_DIMENSION,
+  MINIMUM_SOBOL_BASE_SIZE,
+  sobolBudget,
+  subsetSamplingIncompatibility,
+} from "@uncertaintycat/contracts";
 import {
   Beaker,
   ArrowRight,
@@ -70,6 +78,8 @@ function analysisIncompatibility(
   model: ModelVersion | undefined,
 ) {
   if (!model) return undefined;
+  if (analysis.key === "sobol" && model.metadata.input_dimension > MAXIMUM_DESIGN_DIMENSION)
+    return "Sobol analysis is limited to 64 inputs. Use screening to reduce the model.";
   const assessed = model.assessment?.recommendations.find(
     (recommendation) => recommendation.capability === analysis.key,
   );
@@ -93,8 +103,8 @@ function analysisBudgetGuidance(key: string, sampleSize: number, model: ModelVer
   if (!Number.isInteger(sampleSize) || sampleSize < 64 || sampleSize > 20_000) return undefined;
   const count = (value: number) => value.toLocaleString();
   if (key === "reliability") return "Uses the failure event and stopping controls above, independently of the standard sample budget.";
-  if (key === "sobol") return `${count(sampleSize)} base samples; the OpenTURNS design evaluates multiple points per base sample. Second-order interactions ${model.metadata.input_dimension <= 10 ? "are included automatically for at most ten inputs, increasing the design cost" : "are omitted above ten inputs"}.`;
-  if (key === "fast") return `${count(Math.max(65, sampleSize))} samples per input (minimum 65), so cost increases with the input dimension.`;
+  if (key === "sobol") return "Uses the separate Sobol design settings above.";
+  if (key === "fast") return `${count(Math.max(65, sampleSize))} samples per input, for about ${count(Math.max(65, sampleSize) * model.metadata.input_dimension)} model evaluations.`;
   if (key === "taylor") return `${count(Math.min(sampleSize, 5_000))} independent validation samples (composer cap 5,000), plus local derivatives controlled by OpenTURNS. Validation measures how well the local approximation generalizes.`;
   if (key === "ancova") return `${count(Math.min(sampleSize, 10_000))} model-training points and ${count(Math.max(64, Math.min(Math.ceil(sampleSize / 2), 2_000)))} independent validation points; ${count(Math.max(128, Math.min(sampleSize * 2, 20_000)))} samples of the fitted decomposition. Dependent hold-out validation must meet the core acceptance rule.`;
   if (key === "hsic" || key === "target_hsic") {
@@ -796,6 +806,8 @@ export function Workspace() {
     "eda",
   ]);
   const [sampleSize, setSampleSize] = useState<number>(ANALYSIS_DEFAULTS.sampleSize);
+  const [requestedSobolSize, setRequestedSobolSize] = useState<number>();
+  const [requestedSobolInteractions, setRequestedSobolInteractions] = useState(false);
   const [outputTarget, setOutputTarget] = useState(0);
   const [reliabilityMethod, setReliabilityMethod] =
     useState<ReliabilityMethod>("FORM");
@@ -820,6 +832,8 @@ export function Workspace() {
     authoringRevision.current += 1;
     setSavedModel(undefined);
     setAnalysisSurrogateId("");
+    setRequestedSobolSize(undefined);
+    setRequestedSobolInteractions(false);
     setError(undefined);
   };
   const projects = projectsQuery.data?.projects ?? [];
@@ -1070,9 +1084,19 @@ export function Workspace() {
   const subsetConfigInvalid = !boundedSubsetConfigSchema.safeParse(subsetConfig).success;
   const subsetSelected = selected.includes("reliability") && reliabilityMethod === "SUBSET_SAMPLING";
   const reliabilitySimulation = ["MONTE_CARLO", "DIRECTIONAL_SAMPLING"].includes(reliabilityMethod);
+  const dimension = savedModel?.metadata.input_dimension ?? 1;
+  const sobolInteractionsAvailable = dimension >= 2 && dimension <= MAXIMUM_SOBOL_INTERACTION_DIMENSION;
+  const sobolSecondOrder = requestedSobolInteractions && sobolInteractionsAvailable;
+  const sobolPlan = sobolBudget(dimension, sobolSecondOrder, requestedSobolSize);
+  const sobolConfig = { base_sample_size: sobolPlan.baseSize, second_order: sobolSecondOrder };
   const configurationErrors: string[] = [];
-  if (!Number.isInteger(sampleSize) || sampleSize < 64 || sampleSize > 20_000)
+  if (selected.some((key) => key !== "sobol" && key !== "reliability") &&
+      (!Number.isInteger(sampleSize) || sampleSize < 64 || sampleSize > 20_000))
     configurationErrors.push("Standard sample budget must be a whole number from 64 to 20,000.");
+  if (selected.includes("sobol")) {
+    const reason = designConfigurationError("sobol", sobolConfig, dimension);
+    if (reason) configurationErrors.push(reason);
+  }
   if (selected.includes("target_hsic")) {
     if (!Number.isFinite(targetHsicThreshold))
       configurationErrors.push("Enter a finite output threshold for the target region.");
@@ -1114,6 +1138,7 @@ export function Workspace() {
           savedModel,
           reliability,
           targetHsic,
+          sobolConfig,
         ),
         outputTargets: SCALAR_ANALYSES.has(key) ? [outputTarget] : [],
       }));
@@ -1416,11 +1441,37 @@ export function Workspace() {
             </div>
           </div>
           <p id="sample-budget-help">
-            Choose 64–20,000 samples (default 1,000). Each method shows its effective budget below;
-            this is not a cap on total model evaluations across the run.
-            Reliability uses its separate stopping controls.
+            Choose 64–20,000 samples for the standard methods. Each selected method shows its effective budget below.
+            Sobol and reliability use their own settings.
             {savedModel && savedModel.metadata.output_dimension > 1 && " Scalar analyses use the selected output; propagation, exploration, and correlation retain all outputs."}
           </p>
+          {selected.includes("sobol") && (
+            <div className="analysis-settings">
+              <div className="sobol-settings">
+                <label>
+                  <span>Sobol base sample size</span>
+                  <input type="number" min={MINIMUM_SOBOL_BASE_SIZE} max={sobolPlan.maximum}
+                    step="1" aria-describedby="sobol-design-budget"
+                    value={Number.isFinite(sobolPlan.baseSize) ? sobolPlan.baseSize : ""}
+                    onChange={(event) => setRequestedSobolSize(event.target.valueAsNumber)} />
+                </label>
+                {sobolInteractionsAvailable && (
+                  <label className="confirmation-check">
+                    <input type="checkbox" checked={sobolSecondOrder}
+                      onChange={(event) => setRequestedSobolInteractions(event.target.checked)} />
+                    <span>Estimate pairwise interactions</span>
+                  </label>
+                )}
+              </div>
+              <p id="sobol-design-budget" className="muted-copy">
+                {Number.isInteger(sobolPlan.baseSize) && sobolPlan.baseSize >= MINIMUM_SOBOL_BASE_SIZE &&
+                  <><strong>{sobolPlan.evaluations.toLocaleString()} model evaluations</strong> in the OpenTURNS design. </>}
+                Up to {sobolPlan.maximum.toLocaleString()} base samples for this design.
+                {" "}Use the reported intervals to assess sensitivity to sample size.
+                {sobolSecondOrder && dimension === 2 && " OpenTURNS reuses the same design for the two-input interaction."}
+              </p>
+            </div>
+          )}
           {selected.includes("reliability") && (
             <div className="analysis-settings">
               {selected.includes("reliability") && (

@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.10"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -291,7 +291,7 @@ name = "exceptiongroup"
 version = "1.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions" },
+    { name = "typing-extensions", marker = "python_full_version < '3.11'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0b/9f/a65090624ecf468cdca03533906e7c69ed7588582240cfe7cc9e770b50eb/exceptiongroup-1.3.0.tar.gz", hash = "sha256:b241f5885f560bc56a59ee63ca4c6a8bfa46ae4ad651af316d4e81817bb9fd88", size = 29749, upload-time = "2025-05-10T17:42:51.123Z" }
 wheels = [
@@ -805,31 +805,31 @@ wheels = [
 
 [[package]]
 name = "openturns"
-version = "1.27.post1"
+version = "1.28"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dill" },
     { name = "psutil" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/18/cc/659945cbc51ccfebf4b341dbd441190d192ff0bd895fa9768df389e4c6f4/openturns-1.27.post1-cp39-abi3-macosx_14_0_arm64.whl", hash = "sha256:e547db66d27550a93f01bbf863a97b85fde7c31e7daa99e555f3bb40c259c57e", size = 46865937, upload-time = "2026-06-19T07:39:15.578Z" },
-    { url = "https://files.pythonhosted.org/packages/73/12/52aca7223b9b407fb47860480ad5a2458d4fbec71e243c09028cc80d46fe/openturns-1.27.post1-cp39-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:3e5b6ea203b523679e97bc9b415f56b79d29d37acc9e33ecec41d7cfeb4b2e3e", size = 58660025, upload-time = "2026-06-19T07:41:39.918Z" },
-    { url = "https://files.pythonhosted.org/packages/1b/d1/77c8cc4670cfe34732f25b7c360471e9ce1b503d3d12ab79fd3e4beac00e/openturns-1.27.post1-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:a1d8d157864055e6ffebeb513e38e9c160c1320cccb15fd175c1449df16d8ce5", size = 63091778, upload-time = "2026-06-19T07:40:51.094Z" },
-    { url = "https://files.pythonhosted.org/packages/65/94/f0eca064d559317e48cab6f6dacbcc6c9416ba724ad79ac7a06e5a494d75/openturns-1.27.post1-cp39-abi3-win_amd64.whl", hash = "sha256:e8ae8667c611c06d5b8540d922cb7c0441428896244e7c0ca9b4ea8807697c2a", size = 65433628, upload-time = "2026-06-18T06:45:24.817Z" },
+    { url = "https://files.pythonhosted.org/packages/0f/2a/f971fd45d6a14bf5e8fe3dc372977e6b629e8fd6e22c3c826fba8c6ca167/openturns-1.28-cp39-abi3-macosx_15_0_arm64.whl", hash = "sha256:2c4bb450f5e4a1d89346e7a5ba1471d6bbf48564b25107b599f48acb0431014c", size = 51787567, upload-time = "2026-11-19T10:58:55.459Z" },
+    { url = "https://files.pythonhosted.org/packages/70/c5/cd9812f4855735a1232d1a7fb8d2769b585fc71ec2127d0f64951dd29263/openturns-1.28-cp39-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:c9e26ad0f22888f66fe5be2c1c55bc15248cbada085333e4233cc9f65da9350a", size = 65024896, upload-time = "2026-11-19T10:59:46.002Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/4d/2df11dbc5f8eb3dde34d3b068e193daa6acd16aeffeb52f8758d039dc6f7/openturns-1.28-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:863e42e448c561cf4187efe973072f86bca6f2647ea002a58edd354645f2a178", size = 70002246, upload-time = "2026-11-19T10:58:13.381Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/e7/6743c14e1ab10fdb0e043c23b6346872a5cce86ea46fe5b93e0a67f4c74b/openturns-1.28-cp39-abi3-win_amd64.whl", hash = "sha256:3fb160c82f06885e27f4e949a32e0d462096bb7887fbcea04001ab5e7be6c4f0", size = 72094291, upload-time = "2026-11-19T11:06:18.06Z" },
 ]
 
 [[package]]
 name = "otmorris"
-version = "0.20.post1"
+version = "0.21"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "openturns" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/ad/95da926bace8d52ca2cee589a2b7aefa28f3f95016702c17d096d42a6dfc/otmorris-0.20.post1-cp39-abi3-macosx_14_0_arm64.whl", hash = "sha256:f004539df253fc33056e0dc20db5031ba96e626e613f8a77b52e6ec262ab7896", size = 188927, upload-time = "2026-06-19T07:39:18.752Z" },
-    { url = "https://files.pythonhosted.org/packages/f8/d3/ecd218384d1f4f10c78a38ba93f738ee9a993c92c23956f3024b129ee1df/otmorris-0.20.post1-cp39-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:5cfdb44d87e1d721854961f66e72852d6902883d153c9216a3fb3c459e1fd697", size = 262541, upload-time = "2026-06-19T07:41:46.047Z" },
-    { url = "https://files.pythonhosted.org/packages/63/9d/7d7dd6d3bd4cb37013d7c2bac106ad1254b5441ac03e2dd6c5e64b2bf7ff/otmorris-0.20.post1-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:af048ad8d2174aae2d5d63eaf03ac1525d9f53cb72581753fc67616bf8248d23", size = 266757, upload-time = "2026-06-19T07:40:57.936Z" },
-    { url = "https://files.pythonhosted.org/packages/98/14/43f8c97cfffc1451d64e1e27cde3f72de3017eee39b81df3f331a4dba676/otmorris-0.20.post1-cp39-abi3-win_amd64.whl", hash = "sha256:c3e042f4fb9b2c6d725f02d843977d41514ae8b98f7e7c602e204bdf7ee4f60e", size = 170944, upload-time = "2026-06-18T06:45:31.694Z" },
+    { url = "https://files.pythonhosted.org/packages/98/06/9952b1c1c52ff66530be55c2377c3cf709ba1a33a864c8a5c56735343909/otmorris-0.21-cp39-abi3-macosx_15_0_arm64.whl", hash = "sha256:80e73f0733778bce3b0f60305b05d3873233bf3b5c15df5882bb404115809cba", size = 196032, upload-time = "2026-11-19T10:58:59.016Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/ce/005335c9dcd9cd0738cc68406b2a5148140cd6cac52f3f1105a0fc0d9b8b/otmorris-0.21-cp39-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:07ce34739610c2eda5bf53ad660263ce2d00a02a35271e240d3f90bb3abf8450", size = 274329, upload-time = "2026-11-19T10:59:52.368Z" },
+    { url = "https://files.pythonhosted.org/packages/46/6f/2bbb1ce439b42ee3104567bea21d47d93d425e3d3f50fdacaf8bcc143572/otmorris-0.21-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:d11d3f706803efe4479ea2701b770a1e17e6c441c4b0ab29bbc22d5d249c2085", size = 276152, upload-time = "2026-11-19T10:58:20.78Z" },
+    { url = "https://files.pythonhosted.org/packages/84/ab/ba3fb3fa9bce387d3c6f3b837c7c1f461c3a373f684653ea1b315b8bda33/otmorris-0.21-cp39-abi3-win_amd64.whl", hash = "sha256:7bc977956b232ea447f2b4ed24aa90292abbc245697a751badb5d7760fc498e8", size = 178200, upload-time = "2026-11-19T11:06:30.808Z" },
 ]
 
 [[package]]
@@ -1280,7 +1280,7 @@ resolution-markers = [
     "python_full_version < '3.11'",
 ]
 dependencies = [
-    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0f/37/6964b830433e654ec7485e45a00fc9a27cf868d622838f6b6d9c5ec0d532/scipy-1.15.3.tar.gz", hash = "sha256:eae3cf522bc7df64b42cad3925c876e1b0b6c35c1337c93e12c0f366f55b0eaf", size = 59419214, upload-time = "2025-05-08T16:13:05.955Z" }
 wheels = [
@@ -1342,7 +1342,7 @@ resolution-markers = [
     "python_full_version == '3.11.*'",
 ]
 dependencies = [
-    { name = "numpy", version = "2.3.4", source = { registry = "https://pypi.org/simple" } },
+    { name = "numpy", version = "2.3.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0a/ca/d8ace4f98322d01abcd52d381134344bf7b431eba7ed8b42bdea5a3c2ac9/scipy-1.16.3.tar.gz", hash = "sha256:01e87659402762f43bd2fee13370553a17ada367d42e7487800bf2916535aecb", size = 30597883, upload-time = "2025-10-28T17:38:54.068Z" }
 wheels = [
@@ -1511,7 +1511,7 @@ wheels = [
 
 [[package]]
 name = "uncertaintycat"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
@@ -1545,8 +1545,8 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
     { name = "numpy" },
     { name = "openpyxl", specifier = ">=3.1.5,<4" },
-    { name = "openturns", specifier = "==1.27.post1" },
-    { name = "otmorris", specifier = "==0.20.post1" },
+    { name = "openturns", specifier = "==1.28" },
+    { name = "otmorris", specifier = "==0.21" },
     { name = "pandas" },
     { name = "pydantic", specifier = ">=2.9,<3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
