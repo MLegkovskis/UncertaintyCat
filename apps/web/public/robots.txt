@@ -1,10 +1,10 @@
 User-agent: *
-Allow: /
 Disallow: /api/
 Disallow: /studies
 Disallow: /runs/
 Disallow: /reports/
 Disallow: /shared/
 Disallow: /operator
+Allow: /
 
 Sitemap: https://uncertaintycat.com/sitemap.xml
