@@ -17,6 +17,7 @@ from uncertaintycat_core.plugins.monte_carlo import plugin as monte_carlo_plugin
 from uncertaintycat_core.plugins.morris import plugin as morris_plugin
 from uncertaintycat_core.plugins.pce import plugin as pce_plugin
 from uncertaintycat_core.plugins.quantile_confidence import plugin as quantile_confidence_plugin
+from uncertaintycat_core.plugins.rank_sobol import plugin as rank_sobol_plugin
 from uncertaintycat_core.plugins.reliability import plugin as reliability_plugin
 from uncertaintycat_core.plugins.sobol import plugin as sobol_plugin
 from uncertaintycat_core.plugins.space_filling_design import plugin as space_filling_design_plugin
@@ -32,6 +33,7 @@ _PLUGINS: dict[str, AnalysisPlugin] = {
         correlation_plugin,
         ancova_plugin,
         sobol_plugin,
+        rank_sobol_plugin,
         fast_plugin,
         hsic_plugin,
         target_hsic_plugin,

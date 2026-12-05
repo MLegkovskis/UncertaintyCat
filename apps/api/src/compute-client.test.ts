@@ -46,6 +46,25 @@ describe("production Sandbox endpoint dispatch", () => {
     expect(getSandbox).not.toHaveBeenCalled();
   });
 
+  it("records elapsed Sandbox phases without model source or request identifiers", async () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const exec = vi.fn().mockResolvedValue({ success: true, stdout: '{"status":200,"body":{}}', stderr: "" });
+    vi.mocked(getSandbox).mockReturnValue({ exec, writeFile: vi.fn(), destroy: vi.fn().mockResolvedValue(undefined) } as unknown as ReturnType<typeof getSandbox>);
+    try {
+      await computeFetch({ SANDBOX: {} } as Env, "/v1/validate", { method: "POST", body: '{"source":"private-input-marker"}' });
+      const [event] = log.mock.calls[0]!;
+      expect(JSON.parse(event)).toEqual({
+        event: "sandbox_compute_timing", operation: "validate", status: 200,
+        setup_ms: expect.any(Number), command_round_trip_ms: expect.any(Number),
+        cleanup_ms: expect.any(Number), total_ms: expect.any(Number),
+      });
+      expect(event).not.toContain("private-input-marker");
+      expect(event).not.toContain("/workspace/");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("requires the deployed fingerprint and frees a stale Sandbox for retry", async () => {
     const exec = vi.fn().mockResolvedValue({ success: false, exitCode: 75, stderr: "", stdout: "" });
     const writeFile = vi.fn().mockResolvedValue(undefined);

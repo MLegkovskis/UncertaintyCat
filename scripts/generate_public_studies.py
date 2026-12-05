@@ -12,6 +12,7 @@ from uuid import UUID
 
 import matplotlib.pyplot as plt  # type: ignore[import-not-found]
 import openturns as ot
+from matplotlib.lines import Line2D  # type: ignore[import-not-found]
 from matplotlib.ticker import FuncFormatter  # type: ignore[import-not-found]
 
 from uncertaintycat_core import compile_model, run_analysis
@@ -262,8 +263,118 @@ def calibration_study() -> None:
     plt.close(figure)
 
 
+def sobol_study() -> None:
+    coefficients = [0, 0.35, 0.65, 1, 1.25, 1.6, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10, 12, 14, 17, 20]
+    names = [f"x{index}" for index in range(1, 21)]
+    model = ot.SymbolicFunction(
+        names,
+        [
+            "*".join(
+                f"((abs(4*{name}-2)+{a})/(1+{a}))"
+                for name, a in zip(names, coefficients, strict=True)
+            )
+        ],
+    )
+    problem = ot.JointDistribution([ot.Uniform(0, 1)] * len(names))
+    size, seed, bootstrap_size = 2_048, 42, 100
+    ot.RandomGenerator.SetSeed(seed)
+    design = ot.SobolIndicesExperiment(problem, size, False).generate()
+    estimator = ot.SaltelliSensitivityAlgorithm(design, model(design), size)
+    estimator.setConfidenceLevel(0.95)
+    estimator.setBootstrapSize(bootstrap_size)
+    first = estimator.getFirstOrderIndices()
+    total = estimator.getTotalOrderIndices()
+    first_interval = estimator.getFirstOrderIndicesInterval()
+    total_interval = estimator.getTotalOrderIndicesInterval()
+    rows = [
+        {
+            "input": name,
+            "coefficient": coefficients[i],
+            "first": float(first[i]),
+            "first_lower_95": float(first_interval.getLowerBound()[i]),
+            "first_upper_95": float(first_interval.getUpperBound()[i]),
+            "total": float(total[i]),
+            "total_lower_95": float(total_interval.getLowerBound()[i]),
+            "total_upper_95": float(total_interval.getUpperBound()[i]),
+        }
+        for i, name in enumerate(names)
+    ]
+    rows.sort(key=lambda row: float(row["total"]), reverse=True)
+    write_json(
+        "sobol-20-input.json",
+        {
+            "schema_version": "1.0.0",
+            "title": "Sobol sensitivity in a 20-input benchmark",
+            "synthetic": True,
+            "openturns_version": ot.__version__,
+            "model": "Sobol G-function. The response is the product of twenty factors, "
+            "each equal to (|4 xᵢ − 2| + aᵢ) / (1 + aᵢ).",
+            "inputs": "All twenty inputs follow independent Uniform(0, 1) distributions.",
+            "method": "Saltelli first- and total-order indices from a Monte Carlo design",
+            "confidence_method": "Pointwise 95% OpenTURNS bootstrap intervals",
+            "bootstrap_replicates": bootstrap_size,
+            "base_sample_size": size,
+            "model_evaluations": design.getSize(),
+            "seed": seed,
+            "indices": rows,
+        },
+    )
+    maximum = max(float(row[key]) for row in rows for key in ("first_upper_95", "total_upper_95"))
+    limit = math.ceil(20 * maximum) / 20
+    lower = min(float(row[key]) for row in rows for key in ("first_lower_95", "total_lower_95"))
+    minimum = math.floor(20 * lower) / 20
+    legend = [
+        Line2D([], [], marker="o", color=TEAL, label="First-order effect", linewidth=1.4),
+        Line2D([], [], marker="D", color=AMBER, label="Total effect", linewidth=1.4),
+    ]
+
+    def draw(axis: Any, group: list[dict[str, float | str | int]], number: int) -> None:
+        style_axis(axis, "Share of output variance", "")
+        axis.grid(False, axis="y")
+        axis.set(xlim=(minimum, limit), ylim=(len(group) - 0.44, -0.62))
+        axis.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:.0%}"))
+        axis.axvline(0, color=SUBTLE, alpha=0.6, lw=0.9)
+        axis.set_yticks(range(len(group)), [str(row["input"]) for row in group])
+        for i, row in enumerate(group):
+            if i % 2 == 0:
+                axis.axhspan(i - 0.45, i + 0.45, color="white", alpha=0.045, linewidth=0)
+            axis.hlines(
+                i - 0.13, row["first_lower_95"], row["first_upper_95"], color=TEAL, alpha=0.65
+            )
+            axis.hlines(
+                i + 0.13, row["total_lower_95"], row["total_upper_95"], color=AMBER, alpha=0.65
+            )
+            axis.scatter(row["first"], i - 0.13, color=TEAL, s=24, zorder=3)
+            axis.scatter(row["total"], i + 0.13, marker="D", color=AMBER, s=20, zorder=3)
+        axis.set_title(
+            f"Ranks {number}–{number + len(group) - 1}",
+            loc="left",
+            color=TEXT,
+            fontsize=9,
+            fontweight="semibold",
+            pad=9,
+        )
+
+    for mobile in (False, True):
+        if mobile:
+            figure, axes = plt.subplots(2, 1, figsize=(4.65, 8.45), facecolor=DARK)
+            figure.subplots_adjust(left=0.13, right=0.92, bottom=0.07, top=0.9, hspace=0.5)
+        else:
+            figure, axes = plt.subplots(1, 2, figsize=(10.8, 4.15), facecolor=DARK)
+            figure.subplots_adjust(left=0.075, right=0.965, bottom=0.18, top=0.79, wspace=0.22)
+        for index, axis in enumerate(axes):
+            draw(axis, rows[10 * index : 10 * (index + 1)], 10 * index + 1)
+        figure.legend(
+            handles=legend, loc="upper center", ncol=2, frameon=False, labelcolor=TEXT, fontsize=10
+        )
+        filename = "sobol-20-input-mobile.webp" if mobile else "sobol-20-input.webp"
+        figure.savefig(OUTPUT / filename, dpi=150, pil_kwargs={"quality": 88})
+        plt.close(figure)
+
+
 if __name__ == "__main__":
     OUTPUT.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "axes.unicode_minus": True})
     beam_study()
     calibration_study()
+    sobol_study()

@@ -29,6 +29,7 @@ if jq -e --arg name "$image" --arg tag "$tag" \
 else
   docker build --platform linux/amd64 --file services/compute/Dockerfile.sandbox \
     --build-arg "COMPUTE_IMAGE_TAG=$tag" --tag "$image:$tag" .
+  docker image inspect "$image:$tag" --format 'Sandbox image size {{.Size}} bytes'
   wrangler containers push "$image:$tag" --config wrangler.production.jsonc
 fi
 
@@ -90,6 +91,7 @@ for attempt in {1..12}; do
     curl -fsS --max-time 8 "$origin/api/v1/session" | jq -e '
       .identity.authenticated == false and .ai.provider == "openai" and .ai.configured == true' >/dev/null
     curl -fsS --max-time 8 "$origin/" | grep 'https://uncertaintycat.com/showcase/beam-exceedance.webp' >/dev/null
+    curl -fsS --max-time 8 "$origin/showcase/sobol-20-input.json" | jq -e '.synthetic == true and (.indices | length) == 20' >/dev/null
     curl -fsS --max-time 8 "$origin/robots.txt" | grep -Fx "Sitemap: $origin/sitemap.xml" >/dev/null
     echo "Verified production revision $GITHUB_SHA"
     exit 0

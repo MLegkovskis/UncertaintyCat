@@ -19,6 +19,12 @@ At 128 inputs and one output the evaluation budget admits 3,875 rows and rejects
 The input design test independently counts probability strata and verifies exact CSV replay on the same
 full/reduced operating points. At 128 inputs the 128-point default saturates the retained-cell limit.
 
+[Rank-based Sobol screening](openturns-sync/2026-12-05-rank-sobol.md) checks first-order estimates
+against an analytical 20-input model with an interaction and a large response offset. Its evaluation
+budget is one IID sample of at most 10,000 rows, with a 500,000-cell cap on inputs and outputs.
+At 128 inputs and one output the 1,000-point default is admissible, the largest budget is 3,875,
+and the first excess request fails before sampling.
+
 ## Current automated evidence
 
 The test suite covers:

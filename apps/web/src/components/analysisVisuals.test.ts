@@ -20,8 +20,11 @@ const CATALOG_ANALYSES = [
   "monte_carlo",
   "morris",
   "pce",
+  "quantile_confidence",
+  "rank_sobol",
   "reliability",
   "sobol",
+  "space_filling_design",
   "target_hsic",
   "taylor",
 ].sort();

@@ -21,6 +21,8 @@ import {
   MINIMUM_SOBOL_BASE_SIZE,
   QUANTILE_CONFIDENCE_DEFAULTS,
   quantileSampleLimit,
+  rankSobolModelError,
+  rankSobolSampleLimit,
   sobolBudget,
   subsetSamplingIncompatibility,
 } from "@uncertaintycat/contracts";
@@ -75,6 +77,7 @@ const ModelMarkdown = lazy(() => import("../components/Markdown").then(
 const SCALAR_ANALYSES = new Set([
   "ancova",
   "sobol",
+  "rank_sobol",
   "fast",
   "hsic",
   "target_hsic",
@@ -104,6 +107,8 @@ function analysisIncompatibility(
   }
   if (isExperimentAnalysis(analysis.key))
     return experimentModelError(analysis.key, model.metadata, useSurrogate);
+  if (analysis.key === "rank_sobol")
+    return rankSobolModelError(model.metadata, useSurrogate);
   const dependent = Boolean(model.metadata.dependent_inputs);
   if (analysis.requires_dependent_inputs && !dependent) {
     return "Requires a dependent input copula";
@@ -120,6 +125,10 @@ function analysisBudgetGuidance(key: string, sampleSize: number, model: ModelVer
   const count = (value: number) => value.toLocaleString();
   if (key === "reliability") return "Uses the failure event and stopping controls above, independently of the standard sample budget.";
   if (key === "sobol") return "Uses the separate Sobol design settings above.";
+  if (key === "rank_sobol") {
+    const maximum = rankSobolSampleLimit(model.metadata);
+    return `${count(Math.min(sampleSize, maximum))} independent evaluations. This model supports up to ${count(maximum)} for this method.`;
+  }
   if (key === "fast") return `${count(Math.max(65, sampleSize))} samples per input, for about ${count(Math.max(65, sampleSize) * model.metadata.input_dimension)} model evaluations.`;
   if (key === "taylor") return `${count(Math.min(sampleSize, 5_000))} independent validation samples (composer cap 5,000), plus local derivatives controlled by OpenTURNS. Validation measures how well the local approximation generalizes.`;
   if (key === "ancova") return `${count(Math.min(sampleSize, 10_000))} model-training points and ${count(Math.max(64, Math.min(Math.ceil(sampleSize / 2), 2_000)))} independent validation points; ${count(Math.max(128, Math.min(sampleSize * 2, 20_000)))} samples of the fitted decomposition. Dependent hold-out validation must meet the core acceptance rule.`;
@@ -1203,8 +1212,8 @@ export function Workspace() {
           <span className="section-kicker">Model &amp; analyses</span>
           <h1>Define the model you want to study.</h1>
           <p>
-            A model is a Python function <code>y = f(x)</code>. Pair it with an
-            OpenTURNS input distribution, validate it, then choose
+            A model is a Python function <code>y = f(x)</code>. Pair it with a
+            probability distribution for the inputs, validate it, then choose
             uncertainty-quantification or sensitivity methods.
           </p>
         </div>
@@ -1427,7 +1436,7 @@ export function Workspace() {
             <ScanSearch />
             <div>
               <strong>{modelAssessmentPending ? "Checking available analyses…" : "Validate the model to choose analyses"}</strong>
-              <small>OpenTURNS checks method applicability and resource limits for this model.</small>
+              <small>Validation checks which methods and sample sizes suit this model.</small>
             </div>
           </div>
         ) : (
@@ -1436,7 +1445,7 @@ export function Workspace() {
           <div className="composer-heading">
             <div>
               <span className="section-kicker">Run composer</span>
-              <h2>Choose direct OpenTURNS analyses.</h2>
+              <h2>Choose what to analyse.</h2>
             </div>
             <div className="composer-controls">
               {hasStandardBudget && <label className="sample-budget">
@@ -1865,7 +1874,7 @@ export function Workspace() {
                             <em>
                               {incompatibility ??
                                 resourceGuidance ??
-                                `${analysis.resource_class} · OpenTURNS plugin v${analysis.version}`}
+                                `${analysis.resource_class} compute · method v${analysis.version}`}
                             </em>
                             {savedModel && selected.includes(analysis.key) && (
                               <small>{analysisBudgetGuidance(analysis.key, sampleSize, savedModel)}</small>
@@ -1879,7 +1888,7 @@ export function Workspace() {
               ))}
             </div>
           ) : catalogQuery.isPending ? (
-            <p role="status">Loading the OpenTURNS analysis catalog…</p>
+            <p role="status">Loading analysis methods…</p>
           ) : (
             <EmptyState
               title="Catalog unavailable"

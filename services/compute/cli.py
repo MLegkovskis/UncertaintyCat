@@ -9,24 +9,9 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from services.compute.main import ExecuteRequest, ValidationRequest, invalid_request_body
+from services.compute.contracts import ExecuteRequest, ValidationRequest, invalid_request_body
 from uncertaintycat_core import analysis_catalog, compile_model, run_analysis
-from uncertaintycat_core.calibration_handoff import CalibratedModelRequest, prepare_calibrated_model
-from uncertaintycat_core.data_lab import (
-    DatasetContent,
-    DistributionFitRequest,
-    fit_distributions,
-    inspect_dataset,
-)
-from uncertaintycat_core.data_surrogate import DataSurrogateRequest, fit_data_surrogate
 from uncertaintycat_core.errors import UncertaintyCatError
-from uncertaintycat_core.reduction_comparison import ComparisonRequest, compare_reduction
-from uncertaintycat_core.surrogate import (
-    PromotedSurrogateExecutionRequest,
-    SurrogateSerializationRequest,
-    execute_promoted_surrogate,
-    serialize_surrogate,
-)
 
 
 def _response(status: int, body: dict[str, Any] | list[dict[str, Any]]) -> None:
@@ -91,32 +76,58 @@ def main() -> int:
             _response(200, {"result": result.model_dump(mode="json")})
             return 0
         if operation == "inspect-data":
+            from uncertaintycat_core.data_lab import DatasetContent, inspect_dataset
+
             request = DatasetContent.model_validate(_payload(path))
             _response(200, {"dataset": inspect_dataset(request)})
             return 0
         if operation == "derive-calibration":
+            from uncertaintycat_core.calibration_handoff import (
+                CalibratedModelRequest,
+                prepare_calibrated_model,
+            )
+
             calibration_request = CalibratedModelRequest.model_validate(_payload(path))
             _response(200, prepare_calibrated_model(calibration_request))
             return 0
         if operation == "compare-reduction":
+            from uncertaintycat_core.reduction_comparison import (
+                ComparisonRequest,
+                compare_reduction,
+            )
+
             comparison_request = ComparisonRequest.model_validate(_payload(path))
             _response(
                 200, {"result": compare_reduction(comparison_request).model_dump(mode="json")}
             )
             return 0
         if operation == "fit-data":
+            from uncertaintycat_core.data_lab import DistributionFitRequest, fit_distributions
+
             request = DistributionFitRequest.model_validate(_payload(path))
             _response(200, {"fit": fit_distributions(request)})
             return 0
         if operation == "fit-data-surrogate":
+            from uncertaintycat_core.data_surrogate import DataSurrogateRequest, fit_data_surrogate
+
             request = DataSurrogateRequest.model_validate(_payload(path))
             _response(200, {"surrogate": fit_data_surrogate(request)})
             return 0
         if operation == "serialize-surrogate":
+            from uncertaintycat_core.surrogate import (
+                SurrogateSerializationRequest,
+                serialize_surrogate,
+            )
+
             surrogate_request = SurrogateSerializationRequest.model_validate(_payload(path))
             _response(200, {"surrogate": serialize_surrogate(surrogate_request)})
             return 0
         if operation == "execute-surrogate":
+            from uncertaintycat_core.surrogate import (
+                PromotedSurrogateExecutionRequest,
+                execute_promoted_surrogate,
+            )
+
             execution_request = PromotedSurrogateExecutionRequest.model_validate(_payload(path))
             _progress("surrogate_loading", 8, "Loading the promoted surrogate artifact.", True)
             _response(200, execute_promoted_surrogate(execution_request))

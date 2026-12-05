@@ -56,6 +56,15 @@ export function sobolConfidenceRows(table: TableData) {
 export const TABLE_CHART_DEFINITIONS: Readonly<
   Record<string, readonly TableChartDefinition[]>
 > = {
+  rank_sobol: [
+    {
+      kind: "bar",
+      table: "indices",
+      title: "First-order Sobol estimates",
+      category: "Input",
+      values: ["First Order"],
+    },
+  ],
   ancova: [
     {
       kind: "bar",
@@ -173,8 +182,11 @@ export const ANALYSIS_VISUALIZATION_STRATEGY = {
   monte_carlo: "output histogram",
   morris: "effect scatter",
   pce: "validation scatter and sensitivity bar chart",
+  quantile_confidence: "ordered output values with confidence bound markers",
+  rank_sobol: "first-order sensitivity bar chart",
   reliability: "importance bar chart or probability convergence series",
   sobol: "index confidence intervals and optional interaction heatmap",
+  space_filling_design: "input design projection scatter",
   target_hsic: "target-association bar chart",
   taylor: "importance bar chart",
 } as const;

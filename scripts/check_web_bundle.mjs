@@ -17,8 +17,8 @@ const publicAssets = readdirSync(assetsDirectory)
 
 const homeHtml = readFileSync(join(webOutput, "home.html"), "utf8");
 const shellHtml = readFileSync(join(webOutput, "index.html"), "utf8");
-const plots = ["beam-exceedance.webp", "calibration-holdout.webp"];
-const studies = ["beam-reliability.json", "exponential-calibration.json"];
+const plots = ["beam-exceedance.webp", "calibration-holdout.webp", "sobol-20-input.webp", "sobol-20-input-mobile.webp"];
+const studies = ["beam-reliability.json", "exponential-calibration.json", "sobol-20-input.json"];
 if (!homeHtml.includes('rel="canonical" href="https://uncertaintycat.com/"') ||
     !homeHtml.includes('"@type": "SoftwareApplication"') ||
     !shellHtml.includes('name="robots" content="noindex"') ||
@@ -28,7 +28,10 @@ if (!homeHtml.includes('rel="canonical" href="https://uncertaintycat.com/"') ||
 publicAssets.push({ name: "home.html", content: homeHtml });
 for (const name of studies) {
   const content = readFileSync(join(webOutput, "showcase", name), "utf8");
-  if (JSON.parse(content).synthetic !== true) throw new Error(`Public study must be synthetic: ${name}`);
+  const study = JSON.parse(content);
+  if (study.synthetic !== true) throw new Error(`Public study must be synthetic: ${name}`);
+  if (name === "sobol-20-input.json" && (study.indices.length !== 20 || study.model_evaluations !== 45_056))
+    throw new Error("The public Sobol study must include all twenty estimates and its evaluation count.");
   publicAssets.push({ name, content });
 }
 for (const name of plots) readFileSync(join(webOutput, "showcase", name));

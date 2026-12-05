@@ -8,20 +8,25 @@
   "upstream_commit_date": "2026-11-30T09:16:12Z",
   "latest_stable_upstream_tag": "v1.28",
   "latest_stable_upstream_commit_reviewed": "dd883c7bdea2ffd2104398060d0a4b2b8c51034d",
-  "catalog_plugin_count": 17,
+  "catalog_plugin_count": 18,
   "scientific_change_policy_version": 1,
-  "scientific_evidence_manifest_count": 8,
-  "cycle_record": "docs/openturns-sync/2026-12-05-quantile-confidence-and-input-design.md",
-  "starting_commit": "0e7fbffb2dd59525c28c556627075ee9a3ce949c",
+  "scientific_evidence_manifest_count": 9,
+  "cycle_record": "docs/openturns-sync/2026-12-05-rank-sobol.md",
+  "starting_commit": "d759ac254872b1b4b423fda08311f2bc3ab5dbaa",
   "last_delivered_candidate": {
-    "key": "quantile_confidence",
-    "name": "Exact output quantile confidence and reusable input designs",
+    "key": "rank_sobol",
+    "name": "Rank-based first-order Sobol screening",
     "plugin_version": "1.0.0",
     "result_schema_version": "1.0.0",
     "decision": "implemented",
-    "upstream_basis": "Pinned OpenTURNS QuantileConfidence supplies finite-sample plans, ranks and coverage. LHSExperiment and LowDiscrepancyExperiment supply a separate versioned input design."
+    "upstream_basis": "Pinned OpenTURNS RankSobolSensitivityAlgorithm estimates first-order indices from one IID input-output sample."
   },
   "reviewed_candidates": [
+    {
+      "name": "Rank-based Sobol screening",
+      "decision": "implemented",
+      "reason": "A 20-input analytical variance benchmark verifies first-order screening with one sample. The budget envelope retains the 128-input UI default and rejects the first excessive request."
+    },
     {
       "name": "OpenTURNS 1.28 and OTMorris 0.21",
       "decision": "implemented",

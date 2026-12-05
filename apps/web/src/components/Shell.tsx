@@ -103,7 +103,7 @@ export function Shell({ children }: PropsWithChildren) {
   const sessionLoading = session.isPending;
   const providers = session.data?.providers ?? [];
   const context = !signedIn
-    ? ["Uncertainty quantification", "OpenTURNS, made interactive"]
+    ? ["Model analysis", "Uncertainty, sensitivity and reliability"]
     : location.pathname === "/studies"
       ? ["Projects", "Models, studies, and retained results"]
       : location.pathname === "/operator"
@@ -181,7 +181,7 @@ export function Shell({ children }: PropsWithChildren) {
         </nav>
         <div className="sidebar-footer">
           <div className="runtime-pill">
-            <span /> OpenTURNS engine
+            <span /> Uses OpenTURNS methods
           </div>
           <a
             href="https://github.com/MLegkovskis/UncertaintyCat"
@@ -191,8 +191,7 @@ export function Shell({ children }: PropsWithChildren) {
             <GitBranch size={16} /> Source
           </a>
           <small>
-            Numerical results are computed deterministically. AI narrative is
-            labelled separately.
+            AI explanations are labelled in reports.
           </small>
           {signingOut && <small role="status">Signing out…</small>}
         </div>

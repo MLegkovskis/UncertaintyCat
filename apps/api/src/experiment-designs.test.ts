@@ -13,6 +13,9 @@ it.each([
   { analysisKey: "space_filling_design", config: { method: "sobol", sample_size: 127 }, code: "invalid_analysis_design" },
   { analysisKey: "space_filling_design", dependent: true, code: "analysis_incompatible" },
   { analysisKey: "quantile_confidence", surrogate: true, code: "analysis_incompatible" },
+  { analysisKey: "rank_sobol", config: { sample_size: 3876 }, code: "invalid_analysis_design" },
+  { analysisKey: "rank_sobol", dependent: true, code: "analysis_incompatible" },
+  { analysisKey: "rank_sobol", surrogate: true, code: "analysis_incompatible" },
 ])("rejects inadmissible $analysisKey before queue and accounting", async (scenario) => {
   const first = vi.fn().mockResolvedValue({
     id: "model",

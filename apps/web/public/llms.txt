@@ -1,13 +1,14 @@
 # UncertaintyCat
 
-> UncertaintyCat is an open-source browser workspace for engineering uncertainty quantification. OpenTURNS computes the numerical results. The workspace retains the model, assumptions, run settings and numerical evidence.
+> UncertaintyCat is an independently developed, open-source tool for uncertainty, sensitivity and reliability analysis in a browser. It uses OpenTURNS numerical methods and keeps model versions, assumptions, settings and results together.
 
-UncertaintyCat supports uncertainty propagation, sensitivity analysis, Morris screening, reliability, nonlinear least-squares calibration, held-out validation, polynomial chaos and Gaussian-process surrogates, and distribution fitting. Optional AI explanations interpret retained evidence.
+UncertaintyCat supports uncertainty propagation, Sobol sensitivity, rank-based Sobol and Morris screening, reliability, nonlinear least-squares calibration, held-out validation, polynomial chaos and Gaussian-process surrogates, and distribution fitting. The optional AI report assistant explains saved results and links to their numerical evidence.
 
 ## Public examples
 
 - [Product overview and illustrated studies](https://uncertaintycat.com/): Complete HTML overview with figures, numerical summaries and methodology links.
 - [Cantilever beam reliability data](https://uncertaintycat.com/showcase/beam-reliability.json): Synthetic 20,000-draw Monte Carlo exceedance curve with an explicit 30 mm limit, assumptions and pointwise binomial confidence intervals.
+- [20-input Sobol sensitivity data](https://uncertaintycat.com/showcase/sobol-20-input.json): Synthetic Sobol G-function benchmark with all first- and total-order estimates, pointwise bootstrap intervals, model assumptions and sample counts.
 - [Exponential calibration data](https://uncertaintycat.com/showcase/exponential-calibration.json): Synthetic nonlinear least-squares fit, separate holdout observations, predictions, residual diagnostics and fitted parameters.
 - [Calibration fit CSV](https://uncertaintycat.com/showcase/calibration-fit.csv): Ten synthetic fitting observations.
 - [Calibration holdout CSV](https://uncertaintycat.com/showcase/calibration-holdout.csv): Eight separate synthetic observations for scoring the fitted model.

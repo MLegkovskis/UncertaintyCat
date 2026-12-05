@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "2.0.0",
+  "pluginKey": "rank_sobol",
+  "pluginVersion": "1.0.0",
+  "resultSchemaVersion": "1.0.0",
+  "openturnsVersion": "1.28",
+  "upstreamEvidence": [
+    {
+      "kind": "implementation",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/lib/src/Uncertainty/Algorithm/Sensitivity/RankSobolSensitivityAlgorithm.cxx"
+    },
+    {
+      "kind": "benchmark",
+      "url": "https://github.com/openturns/openturns/blob/dd883c7bdea2ffd2104398060d0a4b2b8c51034d/python/test/t_RankSobolSensitivityAlgorithm_std.py"
+    }
+  ],
+  "benchmarkTests": [
+    "tests/core/test_rank_sobol.py::test_rank_sobol_recovers_first_order_variance_on_twenty_inputs"
+  ],
+  "applicabilityTests": [
+    "tests/core/test_rank_sobol.py::test_rank_sobol_assessment_and_core_enforce_independent_continuous_inputs",
+    "tests/core/test_rank_sobol.py::test_rank_sobol_rejects_the_first_unsupported_dimension_and_constant_output"
+  ],
+  "resourceModel": {
+    "bounded": true,
+    "complexity": "O(d * n log n) ranking for one scalar response and O(n * (d + o)) sample cells",
+    "formula": "d <= 128; 64 <= n <= min(10000, floor(500000 / (d + o))); model evaluations = n",
+    "unit": "model evaluation rows and input-plus-output sample cells",
+    "upstreamDerivation": "RankSobolSensitivityAlgorithm sorts the sampled rows once for each input in the selected scalar response and sums adjacent response products. The app retains first-order point estimates from one IID design and bounds both the sampled inputs and the model's output array.",
+    "independentOracleTest": "tests/core/test_rank_sobol.py::test_rank_sobol_budget_and_ui_default_at_128_inputs",
+    "boundaryTests": [
+      "tests/core/test_rank_sobol.py::test_rank_sobol_budget_and_ui_default_at_128_inputs",
+      "tests/core/test_rank_sobol.py::test_rank_sobol_rejects_the_first_unsupported_dimension_and_constant_output"
+    ],
+    "auditAnswers": {
+      "hiddenLoopNesting": "The rank algorithm loops over the selected output's input coordinates. It sorts each coordinate then performs one linear pass through the responses. No bootstrap replicas are generated in this workflow.",
+      "maximumConfiguration": "At 128 inputs and one output, 3,875 rows use 499,875 cells. The next requested row exceeds the 500,000-cell limit before model sampling.",
+      "uiMaximumDimension": "At 128 inputs and one output the default of 1,000 IID rows uses 129,000 cells, and the UI caps larger requests at 3,875. Models above 128 inputs are incompatible."
+    }
+  },
+  "interpretationBoundaries": [
+    "First-order ranks estimate variance attributable to each individual input. A small first-order estimate can accompany a large total effect due to interactions.",
+    "The calculation assumes independent continuous inputs and a varying scalar output with finite variance. Retain signed finite-sample estimates and use full Sobol analysis when intervals or interaction effects are needed."
+  ],
+  "uiTests": [
+    "apps/web/src/analysisConfig.test.ts#bounds rank-based Sobol at 128 inputs while preserving the first-order default"
+  ]
+}

@@ -9,6 +9,9 @@ import {
   pceBudget,
   QUANTILE_CONFIDENCE_DEFAULTS,
   quantileSampleLimit,
+  rankSobolConfigurationError,
+  rankSobolModelError,
+  rankSobolSampleLimit,
   sobolBudget,
   starterPceDegree,
   type ModelMetadata,
@@ -46,6 +49,23 @@ function assessedLimits(capability: "hsic" | "target_hsic", maximum: number) {
 }
 
 describe("analysis request defaults", () => {
+  it("bounds rank-based Sobol at 128 inputs while preserving the first-order default", () => {
+    const metadata = {
+      input_dimension: 128,
+      output_dimension: 1,
+      dependent_inputs: false,
+      inputs: [{ kind: "continuous" }],
+    } as ModelMetadata;
+    expect(rankSobolSampleLimit(metadata)).toBe(3875);
+    expect(analysisConfig("rank_sobol", 1000, { metadata }, subset, targetRegion)).toEqual({ sample_size: 1000 });
+    expect(analysisConfig("rank_sobol", 20_000, { metadata }, subset, targetRegion)).toEqual({ sample_size: 3875 });
+    expect(rankSobolConfigurationError({ sample_size: 3875 }, metadata, [0])).toBeUndefined();
+    expect(rankSobolConfigurationError({ sample_size: 3876 }, metadata, [0])).toContain("3,875");
+    expect(rankSobolConfigurationError({}, metadata, [1])).toContain("existing output");
+    expect(rankSobolModelError({ ...metadata, input_dimension: 129 }, false)).toContain("up to 128 inputs");
+    expect(rankSobolModelError({ ...metadata, dependent_inputs: true }, false)).toContain("independent inputs");
+  });
+
   it("bounds quantile samples at the maximum dimension while admitting automatic planning", () => {
     expect(QUANTILE_CONFIDENCE_DEFAULTS).toMatchObject({ probability: 0.99, confidence: 0.95, bound: "upper" });
     expect(quantileSampleLimit(128, 1)).toBe(3875);

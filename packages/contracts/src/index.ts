@@ -5,6 +5,7 @@ import type { ComparisonSettings, ComparisonSummary, ModelComparison, ProjectMod
 
 export * from "./model-comparison";
 export * from "./experiment-designs";
+export { rankSobolConfigurationError, rankSobolModelError, rankSobolSampleLimit } from "./rank-sobol";
 
 export {
   calibrationValidationSchema,

@@ -32,6 +32,8 @@ import {
   type Report,
   type SurrogateModel,
   promoteSurrogateSchema,
+  rankSobolConfigurationError,
+  rankSobolModelError,
   subsetSamplingIncompatibility,
   uploadDatasetSchema,
 } from "@uncertaintycat/contracts";
@@ -2659,6 +2661,14 @@ app.post("/api/v1/runs", zValidator("json", createRunSchema), async (c) => {
         analysis.analysisKey, analysis.config, metadata.input_dimension,
         metadata.output_dimension, analysis.outputTargets,
       );
+      if (reason) return jsonError(c, 422, "invalid_analysis_design", reason);
+    }
+    if (analysis.analysisKey === "rank_sobol") {
+      if (!metadata?.input_dimension || !metadata.output_dimension || !Array.isArray(metadata.inputs))
+        return jsonError(c, 422, "model_assessment_required", "Validate the model before planning this analysis.");
+      const incompatibility = rankSobolModelError(metadata, Boolean(input.surrogateModelId));
+      if (incompatibility) return jsonError(c, 422, "analysis_incompatible", incompatibility);
+      const reason = rankSobolConfigurationError(analysis.config, metadata, analysis.outputTargets);
       if (reason) return jsonError(c, 422, "invalid_analysis_design", reason);
     }
     if (analysis.analysisKey === "sobol" || analysis.analysisKey === "pce" || analysis.analysisKey === "morris") {

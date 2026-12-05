@@ -1,14 +1,14 @@
 # UncertaintyCat
 
-[UncertaintyCat](https://uncertaintycat.com) is an open-source uncertainty-quantification workspace built on [OpenTURNS](https://openturns.github.io/openturns/latest/). It turns a versioned OpenTURNS model into reproducible analyses, durable engineering studies, interactive reports, portable evidence bundles, and tool-grounded report conversations.
+UncertaintyCat is an independently developed, open-source tool for uncertainty, sensitivity and reliability analysis in a browser. It uses OpenTURNS numerical methods and keeps the model, assumptions and results together. The optional AI report assistant explains saved results with links to numerical evidence. [UncertaintyCat](https://uncertaintycat.com) · [OpenTURNS](https://openturns.github.io/openturns/latest/)
 
-The public site serves a product overview and two synthetic studies in ordinary HTML, with figures and downloadable JSON and CSV. The [plain-text guide](https://uncertaintycat.com/llms.txt) links to the public evidence and documentation. Authentication through Cloudflare is required to access application models, catalogs, datasets, studies, computation and reports.
+The public site serves three synthetic studies in ordinary HTML, with figures and downloadable data for Sobol sensitivity, cantilever beam reliability and calibration. Authentication through Cloudflare is required to access application models, catalogs, datasets, studies, computation and reports. [Plain-text guide](https://uncertaintycat.com/llms.txt)
 
 ## Current capabilities
 
 - Immutable Python and symbolic-builder model versions with exact source hashes, deterministic assessment, lineage, and OpenTURNS provenance.
 - Twenty-four hash-checked reference models available inside authenticated workspaces.
-- Fifteen versioned analysis plugins: uncertainty propagation by Monte Carlo sampling, exploratory data analysis, correlation, dependent-input ANCOVA, Sobol, FAST, global HSIC, target-domain HSIC, Taylor, Morris, expectation convergence, reliability, polynomial chaos, Gaussian-process regression, and nonlinear least-squares parameter calibration.
+- Eighteen versioned analysis methods, including full Sobol sensitivity, rank-based first-order screening, Morris, FAST, HSIC, dependent-input ANCOVA, expectation convergence, reliability, calibration, and surrogate modelling.
 - Multi-output propagation and exploration with explicit output targeting for scalar methods.
 - D1-backed studies, datasets, runs, task state, reports, quotas, model explanations, and report conversations.
 - An owner-only operations dashboard with near-real-time D1 snapshots of users, projects, runs, method health, failed work, and stale tasks; private scientific payloads remain excluded.

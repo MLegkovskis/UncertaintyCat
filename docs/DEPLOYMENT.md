@@ -30,13 +30,45 @@ and the homepage links a plain-text guide at `/llms.txt`. AI search and agent cr
 read these assets. Check the live `robots.txt` and the zone's AI Crawler and Agent access policies if a
 Cloudflare setting overrides discovery.
 
-`/showcase/` contains two synthetic public studies generated with the repository's pinned OpenTURNS
+`/showcase/` contains three synthetic public studies generated with the repository's pinned OpenTURNS
 runtime. Regenerate their WebP plots and JSON/CSV data with
 `uv run --locked --with matplotlib==3.10.8 python scripts/generate_public_studies.py`.
 Compare the generated summaries with the public HTML whose source is `apps/web/src/landing.html`.
 The web build checks the landing, private shell and synthetic evidence for accidental exposure of the
 authenticated example catalog. Deployment smoke checks the static homepage, sitemap discovery and the
-calibration validation authentication boundary.
+calibration validation authentication boundary. It also checks that the public Sobol dataset contains
+all 20 input rows.
+
+## Compute performance
+
+On 5 December 2026 a read-only D1 sample of the 60 latest successful tasks across 12 methods
+showed a median 11.3 seconds from task creation to worker claim, 7.0 seconds from claim to
+persisted result, and 30 ms inside the numerical plugin. The 11 single-task runs in that sample
+had median values of 3.0 seconds, 7.3 seconds and 8 ms respectively. The claim-to-result interval
+includes model loading, sandbox startup, preflight, IPC and persistence. Queue times include
+delivery delays and any time before the final attempt. In three browser measurements on the same
+Ishigami model, validation took 5.36–7.70 seconds on the preceding release.
+
+The production CLI shares request contracts with the HTTP service. It loads spreadsheet,
+fit and surrogate dependencies only for matching operations. In 20 alternating local trials on pinned Python 3.14 dependencies, a new CLI
+process running the same 299-evaluation quantile job took a median 415 ms before returning the
+result, compared with 865 ms for the previous CLI. The measured p95 was 436 ms versus 899 ms.
+Median peak RSS was 176 MiB versus 230 MiB. Every trial returned the same numerical payload.
+These timings exclude Cloudflare placement, Queue delivery and D1 persistence.
+
+The Sandbox image installs its locked dependencies in a layer ahead of the application code.
+uv uses an ephemeral package cache during installation. In a clean reproduction the old
+installation kept 552 MiB of package cache alongside the 643 MiB environment. The new installation
+retained the same environment and discarded the cache. The startup code and dependency files
+are read-only to the Sandbox user, which writes requests under `/workspace`. The release workflow
+prints the unpacked image size for new builds. [uv cache behaviour](https://docs.astral.sh/uv/concepts/cache/)
+
+The production `standard-1` container has 0.5 vCPU and 4 GiB of memory. The measurement supports
+reducing startup and transfer work before changing the instance type. `sandbox_compute_timing`
+events in Worker logs record setup, CLI round trip, cleanup and total elapsed time. Setup includes
+the request write and any first-start delay. The event carries the operation and response status
+with no request data. Compare these phases with D1 queue and completion timestamps when sizing
+capacity. [Cloudflare instance types](https://developers.cloudflare.com/containers/platform/limits/)
 
 ## Authentication boundary
 

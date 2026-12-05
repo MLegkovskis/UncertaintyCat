@@ -5,16 +5,15 @@ from __future__ import annotations
 import hmac
 import os
 from typing import Annotated, Any
-from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError
+from pydantic import ValidationError
 
+from services.compute.contracts import ExecuteRequest, ValidationRequest, invalid_request_body
 from uncertaintycat_core import analysis_catalog, compile_model, run_analysis
 from uncertaintycat_core.calibration_handoff import CalibratedModelRequest, prepare_calibrated_model
-from uncertaintycat_core.contracts import AnalysisRequest, StrictModel
 from uncertaintycat_core.data_lab import (
     DatasetContent,
     DistributionFitRequest,
@@ -30,19 +29,6 @@ from uncertaintycat_core.surrogate import (
     execute_promoted_surrogate,
     serialize_surrogate,
 )
-
-
-class ValidationRequest(StrictModel):
-    source: str
-    seed: int = Field(default=42, ge=0, le=2_147_483_647)
-    validation_sample_size: int = Field(default=8, ge=1, le=100)
-
-
-class ExecuteRequest(StrictModel):
-    source: str
-    analysis: AnalysisRequest
-    seed: int = Field(default=42, ge=0, le=2_147_483_647)
-    run_id: UUID | None = None
 
 
 def require_internal_token(
@@ -61,19 +47,6 @@ app = FastAPI(
     version="0.2.0",
     docs_url=None if os.getenv("UNCERTAINTYCAT_DISABLE_DOCS") == "1" else "/docs",
 )
-
-
-def invalid_request_body() -> dict[str, Any]:
-    """Never project Pydantic input values, source, XML, or user field names into errors."""
-    return {
-        "error": {
-            "code": "invalid_request",
-            "message": (
-                "The compute request does not match the required schema. "
-                "Check the analysis settings and saved model, then retry."
-            ),
-        }
-    }
 
 
 @app.exception_handler(RequestValidationError)

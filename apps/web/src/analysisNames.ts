@@ -7,6 +7,7 @@ const analysisNames: Record<string, string> = {
   convergence: "Expectation Convergence",
   correlation: "Correlation Analysis",
   sobol: "Sobol Sensitivity Analysis",
+  rank_sobol: "Rank-based Sobol Screening",
   fast: "FAST Sensitivity Analysis",
   hsic: "HSIC Dependence Analysis",
   target_hsic: "Target-Domain HSIC Sensitivity",

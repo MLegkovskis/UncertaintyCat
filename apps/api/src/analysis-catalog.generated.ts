@@ -354,6 +354,60 @@ export const ANALYSIS_CATALOG: AnalysisCatalogEntry[] = [
     }
   },
   {
+    "key": "rank_sobol",
+    "version": "1.0.0",
+    "result_schema_version": "1.0.0",
+    "name": "Rank-based Sobol Screening",
+    "category": "Sensitivity",
+    "description": "Screen first-order effects by evaluating the model on one Monte Carlo sample.",
+    "assumptions": [
+      "Inputs must be independent and continuous. Results use one scalar, varying output.",
+      "Point estimates measure each input's individual contribution to output variance. Use full Sobol analysis for total effects, interactions and confidence intervals.",
+      "Small first-order effects can still accompany large interactions. Finite-sample estimates are retained as calculated."
+    ],
+    "supports_dependent_inputs": false,
+    "requires_dependent_inputs": false,
+    "supports_multi_output": false,
+    "resource_class": "standard",
+    "config_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "sample_size": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 64,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample Size"
+        },
+        "seed": {
+          "default": 42,
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "output_targets": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 1,
+          "title": "Output Targets",
+          "type": "array"
+        }
+      },
+      "title": "RankSobolConfig",
+      "type": "object"
+    }
+  },
+  {
     "key": "fast",
     "version": "2.0.0",
     "result_schema_version": "1.0.0",

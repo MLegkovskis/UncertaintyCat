@@ -4562,6 +4562,39 @@ tbody tr:hover td {
   padding: clamp(35px, 7vw, 90px) 0;
   border-top: 1px solid var(--line);
 }
+.landing-sobol {
+  padding: clamp(32px, 6vw, 74px) 0;
+  border-top: 1px solid var(--line);
+}
+.landing-sobol > .landing-study-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  align-items: end;
+  gap: clamp(14px, 5vw, 64px);
+  margin-bottom: clamp(18px, 3vw, 32px);
+}
+.landing-sobol > .landing-study-copy > :is(h2, p) {
+  margin: 0;
+}
+.landing-sobol picture {
+  display: block;
+}
+.landing-interpretation {
+  margin-top: clamp(32px, 6vw, 64px);
+  padding: clamp(18px, 3vw, 34px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.landing-interpretation h2 {
+  max-width: none;
+  margin-top: 0;
+  font-size: clamp(23px, 3.4vw, 38px);
+}
+.landing-interpretation p {
+  max-width: 69ch;
+  margin-bottom: 0;
+}
 .landing-study-copy h2 {
   margin: 12px 0 16px;
   max-width: 18ch;
@@ -4685,7 +4718,8 @@ tbody tr:hover td {
 
 @media (max-width: 790px) {
   .landing-hero,
-  .landing-study {
+  .landing-study,
+  .landing-sobol > .landing-study-copy {
     grid-template-columns: 1fr;
   }
   .landing-hero-copy h1 {

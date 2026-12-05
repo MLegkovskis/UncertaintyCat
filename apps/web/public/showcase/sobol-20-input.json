@@ -1,0 +1,216 @@
+{
+  "schema_version": "1.0.0",
+  "title": "Sobol sensitivity in a 20-input benchmark",
+  "synthetic": true,
+  "openturns_version": "1.28",
+  "model": "Sobol G-function. The response is the product of twenty factors, each equal to (|4 x\u1d62 \u2212 2| + a\u1d62) / (1 + a\u1d62).",
+  "inputs": "All twenty inputs follow independent Uniform(0, 1) distributions.",
+  "method": "Saltelli first- and total-order indices from a Monte Carlo design",
+  "confidence_method": "Pointwise 95% OpenTURNS bootstrap intervals",
+  "bootstrap_replicates": 100,
+  "base_sample_size": 2048,
+  "model_evaluations": 45056,
+  "seed": 42,
+  "indices": [
+    {
+      "input": "x1",
+      "coefficient": 0,
+      "first": 0.23960195615569405,
+      "first_lower_95": 0.16194790175070664,
+      "first_upper_95": 0.33120118287991873,
+      "total": 0.41491840464843144,
+      "total_lower_95": 0.21456498118209258,
+      "total_upper_95": 0.6113311648809058
+    },
+    {
+      "input": "x2",
+      "coefficient": 0.35,
+      "first": 0.1290666195820077,
+      "first_lower_95": 0.05903002446274397,
+      "first_upper_95": 0.20950636054782013,
+      "total": 0.2217854783514423,
+      "total_lower_95": 0.022190176302887277,
+      "total_upper_95": 0.4314256425845318
+    },
+    {
+      "input": "x3",
+      "coefficient": 0.65,
+      "first": 0.10577615705851813,
+      "first_lower_95": 0.030926818286895474,
+      "first_upper_95": 0.1984625352797168,
+      "total": 0.1494430611232143,
+      "total_lower_95": -0.04454109250986179,
+      "total_upper_95": 0.34638684803652203
+    },
+    {
+      "input": "x5",
+      "coefficient": 1.25,
+      "first": 0.07857437353452973,
+      "first_lower_95": 0.015722039599272233,
+      "first_upper_95": 0.14929764826946904,
+      "total": 0.09799142445828182,
+      "total_lower_95": -0.05238741434054449,
+      "total_upper_95": 0.258816240572923
+    },
+    {
+      "input": "x6",
+      "coefficient": 1.6,
+      "first": 0.04983789465311011,
+      "first_lower_95": -0.014731473993753533,
+      "first_upper_95": 0.1122023235440704,
+      "total": 0.09789610030731809,
+      "total_lower_95": -0.07678686183111558,
+      "total_upper_95": 0.26702986076389607
+    },
+    {
+      "input": "x4",
+      "coefficient": 1,
+      "first": 0.07929106537854051,
+      "first_lower_95": 0.016570182185579256,
+      "first_upper_95": 0.14806931006896382,
+      "total": 0.07452249624877857,
+      "total_lower_95": -0.14000724887513255,
+      "total_upper_95": 0.2909220797759473
+    },
+    {
+      "input": "x8",
+      "coefficient": 2.5,
+      "first": 0.030244480907529667,
+      "first_lower_95": -0.023512133980053054,
+      "first_upper_95": 0.08694086129952462,
+      "total": 0.04203221813506245,
+      "total_lower_95": -0.1350704526935941,
+      "total_upper_95": 0.23182461482990652
+    },
+    {
+      "input": "x7",
+      "coefficient": 2,
+      "first": 0.04845218687896774,
+      "first_lower_95": -0.010580360918649312,
+      "first_upper_95": 0.10964184216121065,
+      "total": 0.0368916388439784,
+      "total_lower_95": -0.1273839251498523,
+      "total_upper_95": 0.2013214901014511
+    },
+    {
+      "input": "x9",
+      "coefficient": 3,
+      "first": 0.03019991763791633,
+      "first_lower_95": -0.026416509211870182,
+      "first_upper_95": 0.08916024123567441,
+      "total": 0.030495643335976576,
+      "total_lower_95": -0.13940091266271123,
+      "total_upper_95": 0.22246688195955447
+    },
+    {
+      "input": "x10",
+      "coefficient": 3.5,
+      "first": 0.034735558284211425,
+      "first_lower_95": -0.021593965060091515,
+      "first_upper_95": 0.09127726738619646,
+      "total": 0.02189597243148125,
+      "total_lower_95": -0.1466445586516901,
+      "total_upper_95": 0.19414921689224368
+    },
+    {
+      "input": "x12",
+      "coefficient": 5,
+      "first": 0.0253253346988373,
+      "first_lower_95": -0.029542413821366225,
+      "first_upper_95": 0.08319340861076781,
+      "total": 0.010706001433893945,
+      "total_lower_95": -0.17402063395392692,
+      "total_upper_95": 0.19946205970923053
+    },
+    {
+      "input": "x16",
+      "coefficient": 10,
+      "first": 0.0197741055292504,
+      "first_lower_95": -0.03494039149721679,
+      "first_upper_95": 0.07725586607616555,
+      "total": 0.007331191251449013,
+      "total_lower_95": -0.16905826511666705,
+      "total_upper_95": 0.1830609660538196
+    },
+    {
+      "input": "x15",
+      "coefficient": 8,
+      "first": 0.026513905635130078,
+      "first_lower_95": -0.026356291788676652,
+      "first_upper_95": 0.08502143626605015,
+      "total": 0.005199870804738333,
+      "total_lower_95": -0.16210590450119552,
+      "total_upper_95": 0.17573518021054133
+    },
+    {
+      "input": "x14",
+      "coefficient": 7,
+      "first": 0.02851062467135295,
+      "first_lower_95": -0.02792218620566049,
+      "first_upper_95": 0.08942616216881422,
+      "total": 0.002262840938718153,
+      "total_lower_95": -0.17515021597232797,
+      "total_upper_95": 0.18857421962334192
+    },
+    {
+      "input": "x19",
+      "coefficient": 17,
+      "first": 0.022422647299366934,
+      "first_lower_95": -0.032123830216213636,
+      "first_upper_95": 0.08005641625464377,
+      "total": 0.0004937223747141428,
+      "total_lower_95": -0.17260460320705362,
+      "total_upper_95": 0.18024002356406765
+    },
+    {
+      "input": "x13",
+      "coefficient": 6,
+      "first": 0.025387610286918508,
+      "first_lower_95": -0.028334925227897104,
+      "first_upper_95": 0.08019443604457938,
+      "total": 0.00025960297273711747,
+      "total_lower_95": -0.17211246539041897,
+      "total_upper_95": 0.1785129943628311
+    },
+    {
+      "input": "x17",
+      "coefficient": 12,
+      "first": 0.024685713451502916,
+      "first_lower_95": -0.029621578665994682,
+      "first_upper_95": 0.08263072972485608,
+      "total": -0.0008069617235424632,
+      "total_lower_95": -0.1719370670163928,
+      "total_upper_95": 0.17679608525502014
+    },
+    {
+      "input": "x18",
+      "coefficient": 14,
+      "first": 0.022621346234849384,
+      "first_lower_95": -0.03238123681873863,
+      "first_upper_95": 0.08128316562213063,
+      "total": -0.0029798606513661233,
+      "total_lower_95": -0.1818206183243792,
+      "total_upper_95": 0.18216988342628304
+    },
+    {
+      "input": "x20",
+      "coefficient": 20,
+      "first": 0.022170974116259762,
+      "first_lower_95": -0.032305670656047863,
+      "first_upper_95": 0.07885232666099272,
+      "total": -0.0033422257122099125,
+      "total_lower_95": -0.17549214554240244,
+      "total_upper_95": 0.1765395838701276
+    },
+    {
+      "input": "x11",
+      "coefficient": 4,
+      "first": 0.020485612161463405,
+      "first_lower_95": -0.028761266388791642,
+      "first_upper_95": 0.07036563237003592,
+      "total": -0.023485453182106996,
+      "total_lower_95": -0.20901446736048865,
+      "total_upper_95": 0.16927114320490233
+    }
+  ]
+}

@@ -16,13 +16,13 @@ COPY --from=docker.io/cloudflare/sandbox:0.12.8@sha256:822501de5f0c52a012c125c4e
 WORKDIR /app
 
 COPY pyproject.toml uv.lock LICENSE ./
+RUN uv sync --frozen --no-dev --no-install-project --no-cache
+
 COPY uncertaintycat_core ./uncertaintycat_core
 COPY services ./services
 
 ARG COMPUTE_IMAGE_TAG
-RUN uv sync --frozen --no-dev --no-install-project \
-    && printf '%s\n' "${COMPUTE_IMAGE_TAG}" > /app/.compute-image \
-    && chown -R uncertaintycat:uncertaintycat /app
+RUN printf '%s\n' "${COMPUTE_IMAGE_TAG}" > /app/.compute-image
 
 USER uncertaintycat
 ENTRYPOINT ["/sandbox"]

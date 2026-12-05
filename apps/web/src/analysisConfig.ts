@@ -1,4 +1,4 @@
-import type { ModelAssessment } from "@uncertaintycat/contracts";
+import { rankSobolSampleLimit, type ModelAssessment, type ModelMetadata } from "@uncertaintycat/contracts";
 
 export const ANALYSIS_DEFAULTS = {
   sampleSize: 1_000,
@@ -17,7 +17,10 @@ export type ReliabilityMethod =
 export function analysisConfig(
   key: string,
   sampleSize: number,
-  model: { assessment?: Pick<ModelAssessment, "recommendations"> | null },
+  model: {
+    assessment?: Pick<ModelAssessment, "recommendations"> | null;
+    metadata?: Pick<ModelMetadata, "input_dimension" | "output_dimension">;
+  },
   reliability: {
     method: ReliabilityMethod;
     threshold: number;
@@ -45,6 +48,8 @@ export function analysisConfig(
       };
     case "sobol":
       return sobol;
+    case "rank_sobol":
+      return { sample_size: Math.min(sampleSize, rankSobolSampleLimit(model.metadata)) };
     case "taylor":
       return { validation_size: Math.max(64, Math.min(sampleSize, 5_000)) };
     case "reliability":

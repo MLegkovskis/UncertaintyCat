@@ -12,14 +12,13 @@
 
 <section class="landing-hero" aria-labelledby="landing-title">
   <div class="landing-hero-copy">
-    <span class="eyebrow">OpenTURNS workspace for engineers</span>
-    <h1 id="landing-title">Measure what uncertainty changes.</h1>
-    <p>Explore how uncertain inputs affect predictions, which variables drive the result, and how often an operating limit is exceeded. Keep the model and the evidence behind each decision together.</p>
+    <h1 id="landing-title">Understand your model’s uncertainty.</h1>
+    <p>Run uncertainty, sensitivity and reliability analyses in your browser. See what outcomes to expect, which inputs matter most, and how often a limit may be exceeded.</p>
     <div class="hero-actions">
-      <a class="button primary" href="/studies" data-open-workspace>Open workspace <span aria-hidden="true">↗</span></a>
-      <a class="button secondary" href="#example-studies">Explore the example studies</a>
+      <a class="button primary" href="/studies" data-open-workspace>Start a study <span aria-hidden="true">↗</span></a>
+      <a class="button secondary" href="#example-studies">See example studies</a>
     </div>
-    <p class="landing-auth-note">Sign in with Cloudflare to create or run a study.</p>
+    <p class="landing-auth-note">Independently developed using OpenTURNS numerical methods.</p>
   </div>
 
   <figure class="landing-figure landing-beam" id="beam-reliability" aria-labelledby="beam-title">
@@ -32,13 +31,32 @@
     <dl class="landing-metrics">
       <div><dt>Exceeds 30 mm</dt><dd><data value="0.0519">5.19%</data></dd></div>
       <div><dt>95% interval at the limit</dt><dd>4.89–5.51%</dd></div>
-      <div><dt>OpenTURNS draws</dt><dd><data value="20000">20,000</data></dd></div>
+      <div><dt>Simulations</dt><dd><data value="20000">20,000</data></dd></div>
     </dl>
     <figcaption>Load, span, stiffness and section properties vary independently. The interval quantifies Monte Carlo sampling uncertainty. <a href="/showcase/beam-reliability.json">Assumptions and data</a></figcaption>
   </figure>
 </section>
 
-<section class="landing-study" id="example-studies" aria-labelledby="calibration-title">
+<section class="landing-sobol" id="example-studies" aria-labelledby="sobol-title">
+  <div class="landing-study-copy">
+    <h2 id="sobol-title">Which inputs drive the result?</h2>
+    <p>Sobol sensitivity analysis separates each input’s individual effect from its total effect, including interactions. In this 20-input benchmark, the leading input accounts for an estimated 24% of output variance on its own and 41% when interactions are included.</p>
+  </div>
+  <figure class="landing-figure" aria-labelledby="sobol-figure-title">
+    <header>
+      <div><span class="landing-study-type">Sensitivity study</span><h3 class="landing-figure-title" id="sobol-figure-title">Sobol indices for 20 inputs</h3></div>
+      <span class="landing-synthetic">Synthetic benchmark</span>
+    </header>
+    <picture>
+      <source media="(max-width: 570px)" srcset="/showcase/sobol-20-input-mobile.webp" width="697" height="1267" />
+      <img src="/showcase/sobol-20-input.webp" width="1620" height="622" loading="lazy" decoding="async"
+        alt="First-order and total Sobol sensitivity estimates with 95% intervals for all 20 inputs. The first input has the largest estimated total effect, about 41%, compared with 24% on its own." />
+    </picture>
+    <figcaption>Inputs are ranked by estimated total effect from 45,056 model evaluations. Whiskers show pointwise 95% intervals. <a href="/showcase/sobol-20-input.json">Assumptions and data</a></figcaption>
+  </figure>
+</section>
+
+<section class="landing-study" aria-labelledby="calibration-title">
   <figure class="landing-figure landing-calibration">
     <header>
       <div><span class="landing-study-type">Calibration study</span><p class="landing-figure-title">Exponential response</p></div>
@@ -49,9 +67,8 @@
     <figcaption>Holdout residuals are observed minus predicted. Fit and holdout observations were generated separately.</figcaption>
   </figure>
   <div class="landing-study-copy">
-    <span class="eyebrow">Calibration with independent evidence</span>
-    <h2 id="calibration-title">Check the model on data it hasn’t seen.</h2>
-    <p>Fit three parameters with OpenTURNS nonlinear least squares. Score the fixed fitted model on eight reserved observations, then carry the remaining operating-input uncertainty into propagation or reliability.</p>
+    <h2 id="calibration-title">Check your model on new data.</h2>
+    <p>Fit three parameters, then test the fitted model against eight observations reserved for validation. Use the fitted model to study uncertainty or reliability under different operating conditions.</p>
     <dl class="landing-validation-metrics">
       <div><dt>Fit RMSE</dt><dd><data value="0.04885911025219454">0.049</data></dd></div>
       <div><dt>Held-out RMSE</dt><dd><data value="0.0662075480691887">0.066</data></dd></div>
@@ -66,21 +83,25 @@
 
 <section class="landing-methods" id="methods" aria-labelledby="methods-title">
   <div class="landing-study-copy">
-    <span class="eyebrow">Analysis methods</span>
-    <h2 id="methods-title">Start with the question you need to answer.</h2>
+    <h2 id="methods-title">Analysis methods</h2>
   </div>
   <dl class="landing-method-grid">
     <div><dt>What range of outcomes should we expect?</dt><dd>Uncertainty propagation, exploratory analysis and expectation convergence.</dd></div>
     <div><dt>How likely is a threshold exceedance?</dt><dd>FORM, SORM, Monte Carlo, directional simulation and subset simulation.</dd></div>
-    <div><dt>Which inputs drive the result?</dt><dd>Sobol, FAST, HSIC and Morris screening with explicit reduced models.</dd></div>
+    <div><dt>Which inputs drive the result?</dt><dd>Sobol sensitivity analysis, rank-based Sobol screening, FAST, HSIC and Morris screening.</dd></div>
     <div><dt>Can the model predict new observations?</dt><dd>Nonlinear least-squares calibration, held-out validation and versioned fitted models.</dd></div>
     <div><dt>Can we evaluate an expensive model faster?</dt><dd>Polynomial chaos and Gaussian-process surrogates with validation evidence.</dd></div>
     <div><dt>What input law does our data support?</dt><dd>Marginal distribution fitting, goodness-of-fit diagnostics and copula composition.</dd></div>
   </dl>
 </section>
 
+<section class="landing-interpretation landing-study-copy" aria-labelledby="interpretation-title">
+  <h2 id="interpretation-title">Ask AI about your results.</h2>
+  <p>Ask what drives a result, which assumptions matter, or how to read a plot. The report assistant explains saved analyses and points you to the figures and tables behind its answers.</p>
+</section>
+
 <footer class="landing-footer">
-  <span>UncertaintyCat uses OpenTURNS for numerical analysis. Saved studies retain model versions, settings and numerical evidence.</span>
+  <span>UncertaintyCat is open source.</span>
   <nav aria-label="Project resources">
     <a href="https://github.com/MLegkovskis/UncertaintyCat">Repository</a>
     <a href="https://openturns.github.io/openturns/latest/">OpenTURNS documentation</a>

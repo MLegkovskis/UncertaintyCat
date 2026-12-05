@@ -86,6 +86,9 @@ async function sandboxFetch(
     },
   );
   const inputPath = `/workspace/request-${crypto.randomUUID()}.json`;
+  const started = Date.now();
+  let executingAt: number | undefined;
+  let responseStatus: number | undefined;
   let completed = false;
   try {
     if (init?.body) await sandbox.writeFile(inputPath, String(init.body));
@@ -96,6 +99,7 @@ async function sandboxFetch(
       `cd /app && /app/.venv/bin/python -m services.compute.cli ${operation}` +
       (init?.body ? ` ${inputPath}` : "");
     let stderrBuffer = "";
+    executingAt = Date.now();
     const result = await sandbox.exec(command, {
       timeout: 180_000,
       stream: Boolean(options.onProgress),
@@ -136,10 +140,22 @@ async function sandboxFetch(
     ) {
       throw new Error("Isolated compute returned an invalid response status.");
     }
+    responseStatus = envelope.status;
     completed = true;
     return Response.json(envelope.body, { status: envelope.status });
   } finally {
+    const responseAt = Date.now();
     if (!runId || !completed) await sandbox.destroy().catch(() => undefined);
+    const finished = Date.now();
+    console.info(JSON.stringify({
+      event: "sandbox_compute_timing",
+      operation,
+      status: responseStatus ?? null,
+      setup_ms: (executingAt ?? responseAt) - started,
+      command_round_trip_ms: executingAt === undefined ? null : responseAt - executingAt,
+      cleanup_ms: finished - responseAt,
+      total_ms: finished - started,
+    }));
   }
 }
 

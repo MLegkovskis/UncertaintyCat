@@ -1,7 +1,7 @@
 {
   "name": "UncertaintyCat",
   "short_name": "UncertaintyCat",
-  "description": "A browser-based uncertainty quantification workspace powered by OpenTURNS.",
+  "description": "An independent browser-based tool for uncertainty, sensitivity and reliability analysis.",
   "icons": [
     {
       "src": "/web-app-manifest-192x192.png",

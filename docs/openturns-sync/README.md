@@ -99,7 +99,7 @@ Queueing, persistence, exports, sharing, and report chat already consume the gen
 
 ### Current capability inventory
 
-At this checkpoint the application has 17 plugins.
+At this checkpoint the application has 18 plugins.
 
 | Key | Capability | Important boundary |
 | --- | --- | --- |
@@ -110,6 +110,7 @@ At this checkpoint the application has 17 plugins.
 | `correlation` | Pearson, Spearman, partial, and regression effects | association is not variance attribution |
 | `ancova` | physical and correlation-driven first-order variance contributions | dependent continuous inputs; validated PCE approximation |
 | `sobol` | Saltelli first/total/second-order indices | independent inputs only |
+| `rank_sobol` | rank-based first-order Sobol screening from one IID sample | independent continuous inputs and scalar first-order point estimates |
 | `fast` | Fourier amplitude sensitivity indices | independent inputs only |
 | `hsic` | kernel dependence and permutation evidence | continuous inputs; quadratic work cap; dependence is not causality |
 | `target_hsic` | target-domain kernel association and permutation evidence | target association is not probability or causality |
@@ -129,6 +130,12 @@ not part of the root dependency, test, package, or deployment graphs.
 OpenTURNS 1.28 supplies both newly admitted methods. Read the
 [cycle record](2026-12-05-quantile-confidence-and-input-design.md) for the design choices, ranked
 upstream candidates, and independent resource and scientific benchmarks.
+
+### 2026-12-05 rank-based Sobol screening
+
+OpenTURNS 1.28 rank-based indices add first-order screening with one set of model evaluations.
+The [method review](2026-12-05-rank-sobol.md) records independent analytical evidence and links to
+the homepage example of the full Sobol method.
 
 ### 2026-08-28 global HSIC resource and progress hardening
 
