@@ -25,7 +25,7 @@ function cookies(response: Response) {
 }
 
 describe("authenticated application boundary", () => {
-  it("initializes Better Auth before an OAuth button can be offered", async () => {
+  it("checks the Better Auth session backend independently of Cloudflare discovery", async () => {
     const response = await app.request("/api/auth/ok", undefined, {
       ...unauthenticatedEnv,
       CLOUDFLARE_ACCESS_CLIENT_ID: "test-client",
@@ -152,6 +152,7 @@ describe("authenticated application boundary", () => {
         expect(sessionCookie).toMatch(/;\s*HttpOnly\b/i);
         expect(sessionCookie).toMatch(/;\s*Secure\b/i);
         const userCookie = cookies(callback);
+        const providerCallsAfterLogin = discovery.mock.calls.length;
         const session = () => app.request("https://uncertaintycat.test/api/v1/session", { headers: { Cookie: userCookie } }, env);
         await expect((await session()).json()).resolves.toMatchObject({ identity: { authenticated: true, operator: true } });
         expect(await db.prepare("SELECT emailVerified FROM user").first()).toEqual({ emailVerified: 0 });
@@ -164,6 +165,7 @@ describe("authenticated application boundary", () => {
         }, env);
         expect(logout.status).toBe(200);
         await expect((await session()).json()).resolves.toMatchObject({ identity: { authenticated: false, operator: false } });
+        expect(discovery).toHaveBeenCalledTimes(providerCallsAfterLogin);
       } finally {
         discovery.mockRestore();
       }

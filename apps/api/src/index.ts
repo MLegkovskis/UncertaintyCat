@@ -287,7 +287,9 @@ app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     return jsonError(c, 403, "auth_origin_rejected", "This origin cannot start or end a session.");
   if (!authIsConfigured(c.env))
     return jsonError(c, 503, "auth_unavailable", "Sign-in is temporarily unavailable.");
-  return createAuth(c.env).handler(c.req.raw);
+  // Better Auth fetches OIDC discovery when it initializes the OAuth plugin.
+  const withCloudflareProvider = c.req.path === "/api/auth/sign-in/social" || c.req.path === "/api/auth/callback/cloudflare";
+  return createAuth(c.env, withCloudflareProvider).handler(c.req.raw);
 });
 
 app.on(["GET", "HEAD"], "/", (c) => {

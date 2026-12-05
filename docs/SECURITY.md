@@ -61,6 +61,8 @@ allows the supported sign-in, callback, session, sign-out and auth health routes
 and non-cacheable. CORS and Better Auth share the configured trusted origins, with loopback origins allowed
 only for loopback configurations. Cloudflare is the sole account provider and account linking is disabled.
 After sign-in, Better Auth returns the browser to the same-origin workspace page it requested.
+Discovery is used for sign-in and callback. Session checks, auth health checks and sign-out use the
+local Better Auth and D1 configuration, so active sessions can continue during an identity-provider outage.
 
 `DEV_AUTH_BYPASS=true` is honoured only when both the configured auth URL and the request host are loopback.
 Production requires a dedicated `BETTER_AUTH_SECRET`. Public auth routes return 503 if the secret is missing

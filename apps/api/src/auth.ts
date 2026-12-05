@@ -65,10 +65,11 @@ export function cloudflareSignInAvailable(env: Env): boolean {
     env.CLOUDFLARE_ACCESS_CLIENT_SECRET && env.CLOUDFLARE_ACCESS_ISSUER);
 }
 
-export function createAuth(env: Env) {
+export function createAuth(env: Env, withCloudflareProvider = false) {
   const secret = authSecret(env);
   if (!secret) throw new Error("Authentication is unavailable on this deployment.");
   const cloudflareProvider =
+    withCloudflareProvider &&
     env.CLOUDFLARE_ACCESS_CLIENT_ID &&
     env.CLOUDFLARE_ACCESS_CLIENT_SECRET &&
     env.CLOUDFLARE_ACCESS_ISSUER
