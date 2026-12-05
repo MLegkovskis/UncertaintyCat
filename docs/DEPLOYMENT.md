@@ -47,7 +47,10 @@ persisted result, and 30 ms inside the numerical plugin. The 11 single-task runs
 had median values of 3.0 seconds, 7.3 seconds and 8 ms respectively. The claim-to-result interval
 includes model loading, sandbox startup, preflight, IPC and persistence. Queue times include
 delivery delays and any time before the final attempt. In three browser measurements on the same
-Ishigami model, validation took 5.36–7.70 seconds on the preceding release.
+Ishigami model, validation took 5.36–7.70 seconds on the preceding release, with a median of 6.70
+seconds. Three validations on the new release took 4.29–5.04 seconds, with a median of 4.95 seconds.
+These browser timings include request transport and UI updates, and the small samples can vary with
+placement and load.
 
 The production CLI shares request contracts with the HTTP service. It loads spreadsheet,
 fit and surrogate dependencies only for matching operations. In 20 alternating local trials on pinned Python 3.14 dependencies, a new CLI
@@ -61,14 +64,17 @@ uv uses an ephemeral package cache during installation. In a clean reproduction 
 installation kept 552 MiB of package cache alongside the 643 MiB environment. The new installation
 retained the same environment and discarded the cache. The startup code and dependency files
 are read-only to the Sandbox user, which writes requests under `/workspace`. The release workflow
-prints the unpacked image size for new builds. [uv cache behaviour](https://docs.astral.sh/uv/concepts/cache/)
+prints the image size reported by Docker for new builds. The first build with this layout reported
+279,745,036 bytes. [uv cache behaviour](https://docs.astral.sh/uv/concepts/cache/)
 
 The production `standard-1` container has 0.5 vCPU and 4 GiB of memory. The measurement supports
 reducing startup and transfer work before changing the instance type. `sandbox_compute_timing`
 events in Worker logs record setup, CLI round trip, cleanup and total elapsed time. Setup includes
 the request write and any first-start delay. The event carries the operation and response status
-with no request data. Compare these phases with D1 queue and completion timestamps when sizing
-capacity. [Cloudflare instance types](https://developers.cloudflare.com/containers/platform/limits/)
+with no request data. In the three live validations, setup took 1.21–1.61 seconds, the command round
+trip took 2.58–2.94 seconds, and cleanup took 0.29–0.43 seconds. The command round trip includes the
+Sandbox RPC and command process. Compare these phases with D1 timestamps when sizing capacity.
+[Cloudflare instance types](https://developers.cloudflare.com/containers/platform/limits/)
 
 ## Authentication boundary
 
