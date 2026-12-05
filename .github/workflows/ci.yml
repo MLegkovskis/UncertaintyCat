@@ -56,7 +56,7 @@ jobs:
           uv run --no-sync python scripts/generate_example_catalog.py --check
           uv run --no-sync python scripts/generate_analysis_catalog.py --check
           uv run --no-sync python scripts/check_scientific_change.py --base "$base"
-          uv run --no-sync pytest -q tests/core/test_contracts.py tests/integration/test_compute_cli.py
+          uv run --no-sync pytest -q tests/core/test_contracts.py tests/integration/test_compute_cli.py tests/integration/test_calibration_handoff.py
       - name: Reject newly introduced high-severity dependencies
         if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

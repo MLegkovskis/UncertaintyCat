@@ -24,7 +24,7 @@ const EChart = lazy(() =>
 
 const metricFormat = new Intl.NumberFormat("en-GB", { maximumSignificantDigits: 6 });
 
-function formatValue(value: unknown): string {
+export function formatValue(value: unknown): string {
   if (typeof value === "number") {
     if (!Number.isFinite(value)) return String(value);
     if (value !== 0 && (Math.abs(value) < 0.001 || Math.abs(value) >= 100_000))
@@ -43,7 +43,7 @@ function tableValue(value: unknown): string | number | boolean | null {
 
 const TABLE_PAGE_SIZE = 25;
 
-function DataTable({ table }: { table: TableData }) {
+export function DataTable({ table }: { table: TableData }) {
   const [page, setPage] = useState(0);
   const lastPage = Math.max(0, Math.ceil(table.rows.length / TABLE_PAGE_SIZE) - 1);
   const currentPage = Math.min(page, lastPage);

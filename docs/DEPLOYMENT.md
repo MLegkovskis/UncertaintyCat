@@ -6,7 +6,7 @@ This is the production runbook for [uncertaintycat.com](https://uncertaintycat.c
 
 - `uncertaintycat.com`: canonical Worker origin for static assets, API, auth cookies, and OAuth callbacks.
 - `www.uncertaintycat.com`: permanent redirect to the apex.
-- D1: Better Auth, studies, model versions, assessments, datasets, surrogates, runs, tasks, reports, conversations, usage, and hashed share links.
+- D1: Better Auth, studies, model versions, assessments, calibration holdouts, datasets, surrogates, runs, tasks, reports, conversations, usage, and hashed share links.
 - R2: immutable Python source, original private datasets, and promoted OpenTURNS XML artifacts.
 - Queue and dead-letter queue: analysis-task delivery and retry exhaustion.
 - Per-run Cloudflare Sandbox container: Python/OpenTURNS compute with egress disabled.
@@ -20,6 +20,23 @@ verify that both primary favicon URLs return image bytes rather than the SPA HTM
 may take days or weeks to replace an already indexed generic icon.
 
 Keeping one origin is intentional. If that changes, review `PUBLIC_WEB_ORIGIN`, `BETTER_AUTH_URL`, trusted origins, cookie policy, CORS, and the OIDC callback as one security change.
+
+## Public discovery
+
+The apex Worker serves the pre-rendered homepage at `/` from its static assets. Its canonical URL,
+SoftwareApplication data, study summaries and figure links are available without JavaScript. The private
+workspace uses a separate SPA shell marked `noindex`. `robots.txt` points to the public sitemap,
+and the homepage links a plain-text guide at `/llms.txt`. AI search and agent crawlers can
+read these assets. Check the live `robots.txt` and the zone's AI Crawler and Agent access policies if a
+Cloudflare setting overrides discovery.
+
+`/showcase/` contains two synthetic public studies generated with the repository's pinned OpenTURNS
+runtime. Regenerate their WebP plots and JSON/CSV data with
+`uv run --locked --with matplotlib==3.10.8 python scripts/generate_public_studies.py`.
+Compare the generated summaries with the public HTML whose source is `apps/web/src/landing.html`.
+The web build checks the landing, private shell and synthetic evidence for accidental exposure of the
+authenticated example catalog. Deployment smoke checks the static homepage, sitemap discovery and the
+calibration validation authentication boundary.
 
 ## Authentication boundary
 

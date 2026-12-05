@@ -7,14 +7,13 @@ import { api } from "../api";
 import {
   MAX_CALIBRATION_PARAMETERS,
   MAX_CALIBRATION_ROWS,
+  MAX_CALIBRATION_CSV_BYTES,
   OFFICIAL_CALIBRATION_CSV,
   isOfficialCalibrationModel,
   parseCalibrationCsv,
 } from "../calibration";
 import { ProjectNav } from "../components/ProjectNav";
 import { StudioModelPicker } from "../components/StudioModelPicker";
-
-const MAX_UPLOAD_BYTES = 250_000;
 
 export function CalibrationStudio() {
   const navigate = useNavigate();
@@ -123,7 +122,7 @@ export function CalibrationStudio() {
   };
   const readFile = async (file?: File) => {
     if (!file) return;
-    if (file.size > MAX_UPLOAD_BYTES) {
+    if (file.size > MAX_CALIBRATION_CSV_BYTES) {
       setError("Calibration CSV files are limited to 250 KB and 250 observation rows.");
       return;
     }
@@ -182,7 +181,7 @@ export function CalibrationStudio() {
             <div><span>Observed explanatory inputs</span><strong>{observedInputNames.length}</strong></div>
           </div>
           {(parsed.error || !startValuesValid || !selectedParameters.length || !optimizerValid) && <div className="inline-error" role="alert">{!selectedParameters.length ? "Select at least one continuous calibration parameter." : !startValuesValid ? "Every selected parameter needs a finite starting value." : !optimizerValid ? "Choose a whole optimizer-call limit from 10 to 500." : parsed.error}</div>}
-          <p className="method-caveat">The optimizer is capped at {maximumCalls} calls. The report records the exact OpenTURNS atomic model-evaluation delta, including derivative work. Fit alone does not establish identifiability, causality, or predictive validity outside these observations.</p>
+          <p className="method-caveat">Use these observations to fit the parameters. Keep a separate CSV for the report’s held-out validation and fitted-model handoff. The optimizer is capped at {maximumCalls} calls.</p>
           <button className="button primary" disabled={!canRun || run.isPending} onClick={() => run.mutate()}><Play /> {run.isPending ? "Queuing calibration…" : "Run nonlinear least-squares calibration"}</button>
         </section>
       )}

@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from pydantic import Field, ValidationError
 
 from uncertaintycat_core import analysis_catalog, compile_model, run_analysis
+from uncertaintycat_core.calibration_handoff import CalibratedModelRequest, prepare_calibrated_model
 from uncertaintycat_core.contracts import AnalysisRequest, StrictModel
 from uncertaintycat_core.data_lab import (
     DatasetContent,
@@ -122,6 +123,11 @@ def execute(request: ExecuteRequest) -> dict[str, Any]:
         run_id=request.run_id,
     )
     return {"result": result.model_dump(mode="json")}
+
+
+@app.post("/v1/calibration/derive", dependencies=[Depends(require_internal_token)])
+def derive_calibration(request: CalibratedModelRequest) -> dict[str, Any]:
+    return prepare_calibrated_model(request)
 
 
 @app.post("/v1/data/inspect", dependencies=[Depends(require_internal_token)])

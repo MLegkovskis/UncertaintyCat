@@ -2,7 +2,7 @@
 
 [UncertaintyCat](https://uncertaintycat.com) is an open-source uncertainty-quantification workspace built on [OpenTURNS](https://openturns.github.io/openturns/latest/). It turns a versioned OpenTURNS model into reproducible analyses, durable engineering studies, interactive reports, portable evidence bundles, and tool-grounded report conversations.
 
-The public site is a static product overview. Authentication through Cloudflare is required before the application exposes an analysis catalog or reference-model source, validates a model, accepts a dataset, starts computation, or reads any retained result.
+The public site serves a product overview and two synthetic studies in ordinary HTML, with figures and downloadable JSON and CSV. The [plain-text guide](https://uncertaintycat.com/llms.txt) links to the public evidence and documentation. Authentication through Cloudflare is required to access application models, catalogs, datasets, studies, computation and reports.
 
 ## Current capabilities
 
@@ -15,7 +15,7 @@ The public site is a static product overview. Authentication through Cloudflare 
 - R2-backed immutable model source, private uploaded data, promoted model-based surrogates, and retained data-driven OpenTURNS Gaussian-process artifacts.
 - Queue-driven, idempotent computation in isolated Cloudflare Sandbox containers with retry, cancellation, and partial-result handling.
 - Apache ECharts reports with exact data fallbacks, direct browser PDF downloads, ZIP/JSON/CSV exports, and authenticated read-only share links.
-- Study-scoped distribution fitting, a deterministic Calibration Studio, explicit Morris-derived model versions, promoted PCE/GPR surrogates, and reliability guidance.
+- Study-scoped distribution fitting, deterministic calibration with held-out validation and saved fitted models, explicit Morris-derived model versions, promoted PCE/GPR surrogates, and reliability guidance.
 - OpenAI GPT-6.1 Terra for optional Model Understanding and report conversations grounded in bounded, persisted OpenTURNS results.
 - OpenTURNS release discovery, pinned scientific evidence, and lightweight CI that automatically deploys successful `main` revisions.
 
@@ -32,6 +32,8 @@ Authenticated users land on a single project index. Creating a project opens its
 The threshold decision is versioned numerical metadata, not an AI decision. The workspace unlocks applicable analyses after OpenTURNS validation. Model Understanding is an optional AI brief. A retained validated model can be used directly for another analysis in the same project. Direct analysis intentionally excludes calibration, Morris, PCE, and GPR: those methods live in dedicated project studios. The direct composer includes bounded target-domain HSIC controls for asking which inputs are associated with a scalar output entering an explicit critical region; reports distinguish that screen from event probability and causal influence. Calibration Studio treats selected continuous model inputs as unknown constant parameters, conditions on named observed explanatory inputs and one observed output, and uses bounded OpenTURNS nonlinear least squares. A reduced model or promoted surrogate then offers two explicit, provenance-preserving handoffs: start another analysis in the current project, or copy the model (and surrogate artifact when applicable) into a new project.
 
 Surrogate Studio accepts either a saved model with a declared input distribution or empirical rows containing paired inputs and outputs. The latter path fits and validates an OpenTURNS Gaussian-process regression model, retains its XML artifact in R2, and makes clear that an input distribution must still be defined before uncertainty propagation or sensitivity analysis. Distribution Fitting includes a meaningful simply-supported-beam sample (`E`, `F`, `L`, `I`) for exploration.
+
+After calibration, open the run report and supply a separate CSV under **Use this fitted model**. The columns must match the fit, though column order may differ. The app verifies the fitted executable against the retained fit, scores the held-out rows, and saves a new model version with fixed estimates and the parent marginal distribution of the operating inputs. Use that version for propagation or reliability. The report retains the holdout diagnostics and offers a JSON download.
 
 The catalog calls generic random-sampling output analysis **Uncertainty Propagation**, not “Monte Carlo analysis.” Monte Carlo is its sampling design. OpenTURNS expectation convergence remains a separate method with a distinct stopping criterion and convergence evidence.
 

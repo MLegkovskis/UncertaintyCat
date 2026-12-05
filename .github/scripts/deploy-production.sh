@@ -86,8 +86,11 @@ for attempt in {1..12}; do
   if curl -fsS --max-time 8 "$origin/health" | jq -e --arg sha "$GITHUB_SHA" \
     '.status == "ok" and .revision == $sha' >/dev/null; then
     test "$(curl -sS --max-time 8 -o /dev/null -w '%{http_code}' "$origin/api/v1/projects")" = 401
+    test "$(curl -sS --max-time 8 -o /dev/null -w '%{http_code}' "$origin/api/v1/model-versions/health-check/calibration-validation")" = 401
     curl -fsS --max-time 8 "$origin/api/v1/session" | jq -e '
       .identity.authenticated == false and .ai.provider == "openai" and .ai.configured == true' >/dev/null
+    curl -fsS --max-time 8 "$origin/" | grep 'https://uncertaintycat.com/showcase/beam-exceedance.webp' >/dev/null
+    curl -fsS --max-time 8 "$origin/robots.txt" | grep -Fx "Sitemap: $origin/sitemap.xml" >/dev/null
     echo "Verified production revision $GITHUB_SHA"
     exit 0
   fi

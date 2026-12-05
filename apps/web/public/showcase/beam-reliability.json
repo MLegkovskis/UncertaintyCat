@@ -1,0 +1,418 @@
+{
+  "schema_version": "1.0.0",
+  "title": "Cantilever beam deflection exceedance",
+  "synthetic": true,
+  "openturns_version": "1.28",
+  "method": "Independent Monte Carlo; pointwise 95% Clopper\u2013Pearson binomial intervals",
+  "seed": 42,
+  "model_evaluations": 20000,
+  "limit_mm": 30,
+  "event": "tip deflection > 30 mm",
+  "model": "Linear-elastic cantilever with an end load, delta = F L\u00b3 / (3 E I)",
+  "input_assumptions": [
+    {
+      "name": "end load F",
+      "distribution": "LogNormal",
+      "mean_N": 3500,
+      "sd_N": 600
+    },
+    {
+      "name": "span L",
+      "distribution": "Uniform",
+      "min_m": 1.74,
+      "max_m": 1.86
+    },
+    {
+      "name": "elastic modulus E",
+      "distribution": "Uniform",
+      "min_Pa": 66000000000.0,
+      "max_Pa": 74000000000.0
+    },
+    {
+      "name": "second moment of area I",
+      "distribution": "LogNormal",
+      "mean_m4": 4.4e-06,
+      "sd_m4": 3e-07
+    }
+  ],
+  "at_limit": {
+    "threshold_mm": 30.0,
+    "exceedance_count": 1038,
+    "probability": 0.0519,
+    "lower_95": 0.048866038540706494,
+    "upper_95": 0.05506503929001792
+  },
+  "curve": [
+    {
+      "threshold_mm": 16.0,
+      "exceedance_count": 18868,
+      "probability": 0.9434,
+      "lower_95": 0.9401074900349451,
+      "upper_95": 0.9465628619172481
+    },
+    {
+      "threshold_mm": 16.5,
+      "exceedance_count": 18428,
+      "probability": 0.9214,
+      "lower_95": 0.9175837601132026,
+      "upper_95": 0.9250932016471008
+    },
+    {
+      "threshold_mm": 17.0,
+      "exceedance_count": 17962,
+      "probability": 0.8981,
+      "lower_95": 0.8938243689794018,
+      "upper_95": 0.9022595081595511
+    },
+    {
+      "threshold_mm": 17.5,
+      "exceedance_count": 17430,
+      "probability": 0.8715,
+      "lower_95": 0.8667830898230116,
+      "upper_95": 0.8761086275093297
+    },
+    {
+      "threshold_mm": 18.0,
+      "exceedance_count": 16806,
+      "probability": 0.8403,
+      "lower_95": 0.8351486564423956,
+      "upper_95": 0.8453522154676115
+    },
+    {
+      "threshold_mm": 18.5,
+      "exceedance_count": 16086,
+      "probability": 0.8043,
+      "lower_95": 0.7987325173154736,
+      "upper_95": 0.8097788851405123
+    },
+    {
+      "threshold_mm": 19.0,
+      "exceedance_count": 15270,
+      "probability": 0.7635,
+      "lower_95": 0.7575477847130817,
+      "upper_95": 0.7693755271260347
+    },
+    {
+      "threshold_mm": 19.5,
+      "exceedance_count": 14388,
+      "probability": 0.7194,
+      "lower_95": 0.7131166549517299,
+      "upper_95": 0.7256195109109687
+    },
+    {
+      "threshold_mm": 20.0,
+      "exceedance_count": 13469,
+      "probability": 0.67345,
+      "lower_95": 0.666900930444899,
+      "upper_95": 0.6799486156730132
+    },
+    {
+      "threshold_mm": 20.5,
+      "exceedance_count": 12555,
+      "probability": 0.62775,
+      "lower_95": 0.6210072945999795,
+      "upper_95": 0.6344555505502185
+    },
+    {
+      "threshold_mm": 21.0,
+      "exceedance_count": 11599,
+      "probability": 0.57995,
+      "lower_95": 0.573073428067806,
+      "upper_95": 0.5868033215989805
+    },
+    {
+      "threshold_mm": 21.5,
+      "exceedance_count": 10592,
+      "probability": 0.5296,
+      "lower_95": 0.5226537519382621,
+      "upper_95": 0.5365376405191625
+    },
+    {
+      "threshold_mm": 22.0,
+      "exceedance_count": 9659,
+      "probability": 0.48295,
+      "lower_95": 0.4760024123818714,
+      "upper_95": 0.4899025456513192
+    },
+    {
+      "threshold_mm": 22.5,
+      "exceedance_count": 8821,
+      "probability": 0.44105,
+      "lower_95": 0.4341527992953004,
+      "upper_95": 0.4479643435195038
+    },
+    {
+      "threshold_mm": 23.0,
+      "exceedance_count": 7910,
+      "probability": 0.3955,
+      "lower_95": 0.3887141140877014,
+      "upper_95": 0.40231627703074074
+    },
+    {
+      "threshold_mm": 23.5,
+      "exceedance_count": 7104,
+      "probability": 0.3552,
+      "lower_95": 0.3485638694478498,
+      "upper_95": 0.3618782463154482
+    },
+    {
+      "threshold_mm": 24.0,
+      "exceedance_count": 6336,
+      "probability": 0.3168,
+      "lower_95": 0.3103543848452479,
+      "upper_95": 0.32329890731518485
+    },
+    {
+      "threshold_mm": 24.5,
+      "exceedance_count": 5589,
+      "probability": 0.27945,
+      "lower_95": 0.273238463697007,
+      "upper_95": 0.28572570545638193
+    },
+    {
+      "threshold_mm": 25.0,
+      "exceedance_count": 4936,
+      "probability": 0.2468,
+      "lower_95": 0.24083682533144712,
+      "upper_95": 0.2528368592268863
+    },
+    {
+      "threshold_mm": 25.5,
+      "exceedance_count": 4248,
+      "probability": 0.2124,
+      "lower_95": 0.20674868044311767,
+      "upper_95": 0.21813503987327507
+    },
+    {
+      "threshold_mm": 26.0,
+      "exceedance_count": 3692,
+      "probability": 0.1846,
+      "lower_95": 0.17924420564356383,
+      "upper_95": 0.1900476360685081
+    },
+    {
+      "threshold_mm": 26.5,
+      "exceedance_count": 3232,
+      "probability": 0.1616,
+      "lower_95": 0.1565231753463111,
+      "upper_95": 0.1667753962445347
+    },
+    {
+      "threshold_mm": 27.0,
+      "exceedance_count": 2775,
+      "probability": 0.13875,
+      "lower_95": 0.1339868914171244,
+      "upper_95": 0.1436183798958914
+    },
+    {
+      "threshold_mm": 27.5,
+      "exceedance_count": 2377,
+      "probability": 0.11885,
+      "lower_95": 0.11439568418869737,
+      "upper_95": 0.12341543794578089
+    },
+    {
+      "threshold_mm": 28.0,
+      "exceedance_count": 1996,
+      "probability": 0.0998,
+      "lower_95": 0.09567937349150685,
+      "upper_95": 0.10403737037899045
+    },
+    {
+      "threshold_mm": 28.5,
+      "exceedance_count": 1723,
+      "probability": 0.08615,
+      "lower_95": 0.08229671569345759,
+      "upper_95": 0.09012407489552601
+    },
+    {
+      "threshold_mm": 29.0,
+      "exceedance_count": 1463,
+      "probability": 0.07315,
+      "lower_95": 0.06957858852202113,
+      "upper_95": 0.0768460775456015
+    },
+    {
+      "threshold_mm": 29.5,
+      "exceedance_count": 1233,
+      "probability": 0.06165,
+      "lower_95": 0.05835554745799721,
+      "upper_95": 0.0650725728471349
+    },
+    {
+      "threshold_mm": 30.0,
+      "exceedance_count": 1038,
+      "probability": 0.0519,
+      "lower_95": 0.048866038540706494,
+      "upper_95": 0.05506503929001792
+    },
+    {
+      "threshold_mm": 30.5,
+      "exceedance_count": 872,
+      "probability": 0.0436,
+      "lower_95": 0.04081146687710494,
+      "upper_95": 0.04652216068143432
+    },
+    {
+      "threshold_mm": 31.0,
+      "exceedance_count": 736,
+      "probability": 0.0368,
+      "lower_95": 0.03423327688398601,
+      "upper_95": 0.03950247321104215
+    },
+    {
+      "threshold_mm": 31.5,
+      "exceedance_count": 609,
+      "probability": 0.03045,
+      "lower_95": 0.028112170503616012,
+      "upper_95": 0.03292560408091885
+    },
+    {
+      "threshold_mm": 32.0,
+      "exceedance_count": 501,
+      "probability": 0.02505,
+      "lower_95": 0.022928410496870572,
+      "upper_95": 0.027311136601220788
+    },
+    {
+      "threshold_mm": 32.5,
+      "exceedance_count": 406,
+      "probability": 0.0203,
+      "lower_95": 0.01839050909604566,
+      "upper_95": 0.02235066034674741
+    },
+    {
+      "threshold_mm": 33.0,
+      "exceedance_count": 353,
+      "probability": 0.01765,
+      "lower_95": 0.015870479297462683,
+      "upper_95": 0.019571635619040583
+    },
+    {
+      "threshold_mm": 33.5,
+      "exceedance_count": 294,
+      "probability": 0.0147,
+      "lower_95": 0.01307791202131952,
+      "upper_95": 0.016465308268857545
+    },
+    {
+      "threshold_mm": 34.0,
+      "exceedance_count": 243,
+      "probability": 0.01215,
+      "lower_95": 0.010677909277922946,
+      "upper_95": 0.013766335034074357
+    },
+    {
+      "threshold_mm": 34.5,
+      "exceedance_count": 190,
+      "probability": 0.0095,
+      "lower_95": 0.008202300414268119,
+      "upper_95": 0.010943120248750113
+    },
+    {
+      "threshold_mm": 35.0,
+      "exceedance_count": 156,
+      "probability": 0.0078,
+      "lower_95": 0.00662776428021986,
+      "upper_95": 0.009118512609647888
+    },
+    {
+      "threshold_mm": 35.5,
+      "exceedance_count": 122,
+      "probability": 0.0061,
+      "lower_95": 0.005068179171657687,
+      "upper_95": 0.007279094166734324
+    },
+    {
+      "threshold_mm": 36.0,
+      "exceedance_count": 100,
+      "probability": 0.005,
+      "lower_95": 0.004069996070635102,
+      "upper_95": 0.006078048887004327
+    },
+    {
+      "threshold_mm": 36.5,
+      "exceedance_count": 83,
+      "probability": 0.00415,
+      "lower_95": 0.0033067667592069933,
+      "upper_95": 0.005141989414634847
+    },
+    {
+      "threshold_mm": 37.0,
+      "exceedance_count": 69,
+      "probability": 0.00345,
+      "lower_95": 0.002685267584348283,
+      "upper_95": 0.0043641946060774765
+    },
+    {
+      "threshold_mm": 37.5,
+      "exceedance_count": 54,
+      "probability": 0.0027,
+      "lower_95": 0.0020289541509698893,
+      "upper_95": 0.003521464249332435
+    },
+    {
+      "threshold_mm": 38.0,
+      "exceedance_count": 46,
+      "probability": 0.0023,
+      "lower_95": 0.0016843660787305872,
+      "upper_95": 0.0030666994612510534
+    },
+    {
+      "threshold_mm": 38.5,
+      "exceedance_count": 38,
+      "probability": 0.0019,
+      "lower_95": 0.001344893107358156,
+      "upper_95": 0.0026069751820933735
+    },
+    {
+      "threshold_mm": 39.0,
+      "exceedance_count": 26,
+      "probability": 0.0013,
+      "lower_95": 0.0008493734201450653,
+      "upper_95": 0.0019042251302998263
+    },
+    {
+      "threshold_mm": 39.5,
+      "exceedance_count": 23,
+      "probability": 0.00115,
+      "lower_95": 0.0007291366383971485,
+      "upper_95": 0.001725068018471942
+    },
+    {
+      "threshold_mm": 40.0,
+      "exceedance_count": 21,
+      "probability": 0.00105,
+      "lower_95": 0.0006500803486648397,
+      "upper_95": 0.0016045910822638997
+    },
+    {
+      "threshold_mm": 40.5,
+      "exceedance_count": 16,
+      "probability": 0.0008,
+      "lower_95": 0.00045733607159510346,
+      "upper_95": 0.0012988256380440566
+    },
+    {
+      "threshold_mm": 41.0,
+      "exceedance_count": 11,
+      "probability": 0.00055,
+      "lower_95": 0.0002745889735819071,
+      "upper_95": 0.0009838883291846084
+    },
+    {
+      "threshold_mm": 41.5,
+      "exceedance_count": 11,
+      "probability": 0.00055,
+      "lower_95": 0.0002745889735819071,
+      "upper_95": 0.0009838883291846084
+    },
+    {
+      "threshold_mm": 42.0,
+      "exceedance_count": 8,
+      "probability": 0.0004,
+      "lower_95": 0.00017270692116991857,
+      "upper_95": 0.0007880065010413351
+    }
+  ]
+}

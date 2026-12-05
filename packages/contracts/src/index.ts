@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+import type { CalibrationValidation, CreateCalibratedModel } from "./calibration";
+
+export {
+  calibrationValidationSchema,
+  createCalibratedModelSchema,
+  type CalibrationValidation,
+  type CreateCalibratedModel,
+} from "./calibration";
 export interface ExampleCatalogEntry {
   id: string;
   title: string;
@@ -870,6 +878,15 @@ export class ApiClient {
       `/model-versions/${modelVersionId}/derived-reduction`,
       { method: "POST", body: JSON.stringify(input) },
     );
+  createCalibratedModel = (runId: string, taskId: string, input: CreateCalibratedModel) =>
+    this.request<{ modelVersion: ModelVersion; validation: CalibrationValidation }>(
+      `/runs/${runId}/calibration/${taskId}/fitted-model`,
+      { method: "POST", body: JSON.stringify(input) },
+    );
+  getCalibrationValidation = (modelVersionId: string) =>
+    this.request<{ validation: CalibrationValidation }>(
+      `/model-versions/${modelVersionId}/calibration-validation`,
+    );
   listSurrogates = (projectId: string) =>
     this.request<{ surrogates: SurrogateModel[] }>(
       `/projects/${projectId}/surrogates`,
@@ -929,6 +946,7 @@ export interface Report {
     sourceKind: ModelVersion["sourceKind"];
     createdAt: string;
     parentVersionId?: string | null;
+    calibrationRunId?: string | null;
   };
   seed: number;
   accuracyProfile: Run["accuracyProfile"];
@@ -942,6 +960,7 @@ export interface Report {
   model: ModelMetadata;
   modelDefinition?: ModelDefinition;
   sections: Array<{
+    taskId?: string;
     key: string;
     status: string;
     result?: AnalysisResult;

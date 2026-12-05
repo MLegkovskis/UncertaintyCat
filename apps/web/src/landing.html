@@ -1,0 +1,89 @@
+<header class="landing-header">
+  <a class="landing-brand" href="/" aria-label="UncertaintyCat home">
+    <img src="/favicon-96x96.png" width="34" height="34" alt="" />
+    UncertaintyCat
+  </a>
+  <nav aria-label="Public navigation">
+    <a href="#example-studies">Example studies</a>
+    <a href="#methods">Methods</a>
+    <a class="button secondary small" href="/studies" data-open-workspace>Sign in</a>
+  </nav>
+</header>
+
+<section class="landing-hero" aria-labelledby="landing-title">
+  <div class="landing-hero-copy">
+    <span class="eyebrow">OpenTURNS workspace for engineers</span>
+    <h1 id="landing-title">Measure what uncertainty changes.</h1>
+    <p>Explore how uncertain inputs affect predictions, which variables drive the result, and how often an operating limit is exceeded. Keep the model and the evidence behind each decision together.</p>
+    <div class="hero-actions">
+      <a class="button primary" href="/studies" data-open-workspace>Open workspace <span aria-hidden="true">↗</span></a>
+      <a class="button secondary" href="#example-studies">Explore the example studies</a>
+    </div>
+    <p class="landing-auth-note">Sign in with Cloudflare to create or run a study.</p>
+  </div>
+
+  <figure class="landing-figure landing-beam" id="beam-reliability" aria-labelledby="beam-title">
+    <header>
+      <div><span class="landing-study-type">Reliability study</span><h2 id="beam-title">Cantilever beam deflection</h2></div>
+      <span class="landing-synthetic">Synthetic example</span>
+    </header>
+    <img src="/showcase/beam-exceedance.webp" width="990" height="600" fetchpriority="high"
+      alt="Log-scale exceedance curve. At the 30 mm deflection limit, 5.19% of sampled beam responses exceed the threshold. The shaded band is a pointwise 95% binomial interval." />
+    <dl class="landing-metrics">
+      <div><dt>Exceeds 30 mm</dt><dd><data value="0.0519">5.19%</data></dd></div>
+      <div><dt>95% interval at the limit</dt><dd>4.89–5.51%</dd></div>
+      <div><dt>OpenTURNS draws</dt><dd><data value="20000">20,000</data></dd></div>
+    </dl>
+    <figcaption>Load, span, stiffness and section properties vary independently. The interval quantifies Monte Carlo sampling uncertainty. <a href="/showcase/beam-reliability.json">Assumptions and data</a></figcaption>
+  </figure>
+</section>
+
+<section class="landing-study" id="example-studies" aria-labelledby="calibration-title">
+  <figure class="landing-figure landing-calibration">
+    <header>
+      <div><span class="landing-study-type">Calibration study</span><p class="landing-figure-title">Exponential response</p></div>
+      <span class="landing-synthetic">Synthetic example</span>
+    </header>
+    <img src="/showcase/calibration-holdout.webp" width="990" height="682" loading="lazy" decoding="async"
+      alt="Fitted exponential response through ten fitting observations and eight held-out observations. A residual plot compares each held-out observation with its prediction." />
+    <figcaption>Holdout residuals are observed minus predicted. Fit and holdout observations were generated separately.</figcaption>
+  </figure>
+  <div class="landing-study-copy">
+    <span class="eyebrow">Calibration with independent evidence</span>
+    <h2 id="calibration-title">Check the model on data it hasn’t seen.</h2>
+    <p>Fit three parameters with OpenTURNS nonlinear least squares. Score the fixed fitted model on eight reserved observations, then carry the remaining operating-input uncertainty into propagation or reliability.</p>
+    <dl class="landing-validation-metrics">
+      <div><dt>Fit RMSE</dt><dd><data value="0.04885911025219454">0.049</data></dd></div>
+      <div><dt>Held-out RMSE</dt><dd><data value="0.0662075480691887">0.066</data></dd></div>
+    </dl>
+    <div class="landing-data-links">
+      <a href="/showcase/exponential-calibration.json">Assumptions and data</a>
+      <a href="/showcase/calibration-fit.csv">Fit CSV</a>
+      <a href="/showcase/calibration-holdout.csv">Holdout CSV</a>
+    </div>
+  </div>
+</section>
+
+<section class="landing-methods" id="methods" aria-labelledby="methods-title">
+  <div class="landing-study-copy">
+    <span class="eyebrow">Analysis methods</span>
+    <h2 id="methods-title">Start with the question you need to answer.</h2>
+  </div>
+  <dl class="landing-method-grid">
+    <div><dt>What range of outcomes should we expect?</dt><dd>Uncertainty propagation, exploratory analysis and expectation convergence.</dd></div>
+    <div><dt>How likely is a threshold exceedance?</dt><dd>FORM, SORM, Monte Carlo, directional simulation and subset simulation.</dd></div>
+    <div><dt>Which inputs drive the result?</dt><dd>Sobol, FAST, HSIC and Morris screening with explicit reduced models.</dd></div>
+    <div><dt>Can the model predict new observations?</dt><dd>Nonlinear least-squares calibration, held-out validation and versioned fitted models.</dd></div>
+    <div><dt>Can we evaluate an expensive model faster?</dt><dd>Polynomial chaos and Gaussian-process surrogates with validation evidence.</dd></div>
+    <div><dt>What input law does our data support?</dt><dd>Marginal distribution fitting, goodness-of-fit diagnostics and copula composition.</dd></div>
+  </dl>
+</section>
+
+<footer class="landing-footer">
+  <span>UncertaintyCat uses OpenTURNS for numerical analysis. Saved studies retain model versions, settings and numerical evidence.</span>
+  <nav aria-label="Project resources">
+    <a href="https://github.com/MLegkovskis/UncertaintyCat">Repository</a>
+    <a href="https://openturns.github.io/openturns/latest/">OpenTURNS documentation</a>
+    <a href="/llms.txt">Plain-text guide</a>
+  </nav>
+</footer>

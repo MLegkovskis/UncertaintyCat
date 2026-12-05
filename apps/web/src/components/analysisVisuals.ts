@@ -163,7 +163,7 @@ export const TABLE_CHART_DEFINITIONS: Readonly<
 
 export const ANALYSIS_VISUALIZATION_STRATEGY = {
   ancova: "table chart and validation scatter",
-  calibration_nlls: "parameter chart, validation scatter, and correlation heatmap",
+  calibration_nlls: "parameter chart, in-sample prediction scatter, and correlation heatmap",
   convergence: "estimate line with shaded confidence band",
   correlation: "coefficient heatmaps",
   eda: "correlation heatmaps",

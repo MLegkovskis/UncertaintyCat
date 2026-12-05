@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthenticatedRoute } from "./components/AuthenticatedRoute";
 import { OperatorRoute } from "./components/OperatorRoute";
 import { Shell } from "./components/Shell";
+import { Home } from "./pages/Home";
 
 const Studies = lazy(() =>
   import("./pages/Studies").then((module) => ({ default: module.Studies })),
@@ -30,9 +31,6 @@ const SurrogateStudio = lazy(() =>
   import("./pages/SurrogateStudio").then((module) => ({
     default: module.SurrogateStudio,
   })),
-);
-const Home = lazy(() =>
-  import("./pages/Home").then((module) => ({ default: module.Home })),
 );
 const ReportPage = lazy(() =>
   import("./pages/ReportPage").then((module) => ({
@@ -81,6 +79,7 @@ class PageRecovery extends Component<{ children: ReactNode }, { failed: boolean 
 
 export function App() {
   const location = useLocation();
+  if (location.pathname === "/") return <Home />;
   const privatePage = (page: ReactNode) => (
     <AuthenticatedRoute>{page}</AuthenticatedRoute>
   );
@@ -89,7 +88,6 @@ export function App() {
       <PageRecovery key={location.pathname}>
       <Suspense fallback={<div className="route-loading" role="status">Loading workspace…</div>}>
         <Routes>
-          <Route path="/" element={<Home />} />
           <Route
             path="/new-analysis"
             element={privatePage(<Navigate to="/studies" replace />)}

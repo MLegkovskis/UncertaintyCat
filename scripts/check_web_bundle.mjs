@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const examplesDirectory = join(repositoryRoot, "examples");
-const assetsDirectory = join(repositoryRoot, "apps", "web", "dist", "assets");
+const webOutput = join(repositoryRoot, "apps", "web", "dist");
+const assetsDirectory = join(webOutput, "assets");
 
 const publicAssets = readdirSync(assetsDirectory)
   .filter((name) => name.endsWith(".js") || name.endsWith(".js.map"))
@@ -13,6 +14,24 @@ const publicAssets = readdirSync(assetsDirectory)
     name,
     content: readFileSync(join(assetsDirectory, name), "utf8"),
   }));
+
+const homeHtml = readFileSync(join(webOutput, "home.html"), "utf8");
+const shellHtml = readFileSync(join(webOutput, "index.html"), "utf8");
+const plots = ["beam-exceedance.webp", "calibration-holdout.webp"];
+const studies = ["beam-reliability.json", "exponential-calibration.json"];
+if (!homeHtml.includes('rel="canonical" href="https://uncertaintycat.com/"') ||
+    !homeHtml.includes('"@type": "SoftwareApplication"') ||
+    !shellHtml.includes('name="robots" content="noindex"') ||
+    [...plots, ...studies].some((name) => !homeHtml.includes(`/showcase/${name}`))) {
+  throw new Error("Public landing content or private shell indexing rules are missing from the build.");
+}
+publicAssets.push({ name: "home.html", content: homeHtml });
+for (const name of studies) {
+  const content = readFileSync(join(webOutput, "showcase", name), "utf8");
+  if (JSON.parse(content).synthetic !== true) throw new Error(`Public study must be synthetic: ${name}`);
+  publicAssets.push({ name, content });
+}
+for (const name of plots) readFileSync(join(webOutput, "showcase", name));
 
 const leakedExamples = [];
 for (const filename of readdirSync(examplesDirectory).filter((name) => name.endsWith(".py"))) {

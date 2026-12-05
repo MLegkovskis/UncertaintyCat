@@ -748,6 +748,7 @@ export function Workspace() {
   const dataFitId = searchParams.get("dataFit") ?? "";
   const requestedExampleId = searchParams.get("example") ?? "";
   const requestedNext = searchParams.get("next") ?? "";
+  const reliabilityHandoff = Boolean(sourceModelId) && searchParams.get("analysis") === "reliability";
   const requestedSurrogateId = searchParams.get("surrogate") ?? "";
   const editRetainedModel = searchParams.get("edit") === "1";
   const handoffCount = [sourceModelId, dataFitId, requestedExampleId].filter(Boolean).length;
@@ -802,15 +803,15 @@ export function Workspace() {
   }));
   const [savedModel, setSavedModel] = useState<ModelVersion>();
   const [selected, setSelected] = useState<string[]>([
-    "monte_carlo",
+    reliabilityHandoff ? "reliability" : "monte_carlo",
   ]);
   const [sampleSize, setSampleSize] = useState<number>(ANALYSIS_DEFAULTS.sampleSize);
   const [requestedSobolSize, setRequestedSobolSize] = useState<number>();
   const [requestedSobolInteractions, setRequestedSobolInteractions] = useState(false);
   const [outputTarget, setOutputTarget] = useState(0);
   const [reliabilityMethod, setReliabilityMethod] =
-    useState<ReliabilityMethod>("FORM");
-  const [reliabilityThreshold, setReliabilityThreshold] = useState(0);
+    useState<ReliabilityMethod>(reliabilityHandoff ? "MONTE_CARLO" : "FORM");
+  const [reliabilityThreshold, setReliabilityThreshold] = useState(reliabilityHandoff ? NaN : 0);
   const [reliabilityOperator, setReliabilityOperator] = useState<
     ">" | ">=" | "<" | "<="
   >(">");
@@ -1515,8 +1516,8 @@ export function Workspace() {
                     />
                   </label>
                   <p id="failure-threshold-help" className="provenance-note">
-                    Use the selected output's units. The default threshold is 0; choose a meaningful
-                    engineering limit and direction. The bounded pilot is context, not a failure-probability estimate.
+                    Choose the engineering limit and direction in the selected output's units.
+                    The pilot shows the range seen in a small sample.
                   </p>
                   {savedModel?.assessment?.profile.pilot_outputs[
                     outputTarget
@@ -1546,7 +1547,9 @@ export function Workspace() {
                             </div>
                           </div>
                           <p>
-                            {intersects
+                            {!Number.isFinite(reliabilityThreshold)
+                              ? "Enter a threshold to compare it with the pilot."
+                              : intersects
                               ? "Threshold intersects the bounded validation sample."
                               : "Threshold is outside the bounded validation sample; rare-event evidence may be weak or zero."}
                           </p>

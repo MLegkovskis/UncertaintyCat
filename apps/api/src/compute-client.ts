@@ -9,6 +9,7 @@ type ComputeOperation =
   | "inspect-data"
   | "fit-data"
   | "fit-data-surrogate"
+  | "derive-calibration"
   | "serialize-surrogate"
   | "execute-surrogate";
 
@@ -41,6 +42,7 @@ function operationFor(path: string): ComputeOperation {
     case "/v1/data/inspect": return "inspect-data";
     case "/v1/data/fit": return "fit-data";
     case "/v1/data/surrogate": return "fit-data-surrogate";
+    case "/v1/calibration/derive": return "derive-calibration";
     case "/v1/surrogates/serialize": return "serialize-surrogate";
     case "/v1/surrogates/execute": return "execute-surrogate";
     default: throw new Error("Unsupported compute path.");

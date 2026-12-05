@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from services.compute.main import ExecuteRequest, ValidationRequest, invalid_request_body
 from uncertaintycat_core import analysis_catalog, compile_model, run_analysis
+from uncertaintycat_core.calibration_handoff import CalibratedModelRequest, prepare_calibrated_model
 from uncertaintycat_core.data_lab import (
     DatasetContent,
     DistributionFitRequest,
@@ -91,6 +92,10 @@ def main() -> int:
         if operation == "inspect-data":
             request = DatasetContent.model_validate(_payload(path))
             _response(200, {"dataset": inspect_dataset(request)})
+            return 0
+        if operation == "derive-calibration":
+            calibration_request = CalibratedModelRequest.model_validate(_payload(path))
+            _response(200, prepare_calibrated_model(calibration_request))
             return 0
         if operation == "fit-data":
             request = DistributionFitRequest.model_validate(_payload(path))

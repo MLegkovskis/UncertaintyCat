@@ -1,7 +1,9 @@
 import { zValidator } from "@hono/zod-validator";
 import {
   boundedSubsetConfigSchema,
+  calibrationValidationSchema,
   copySurrogateSchema,
+  createCalibratedModelSchema,
   createModelVersionSchema,
   createDataSurrogateSchema,
   createProjectSchema,
@@ -12,12 +14,14 @@ import {
   distributionFitSchema,
   EXAMPLE_CATALOG,
   type AnalysisTask,
+  type CalibrationValidation,
   type Dataset,
   type DataSurrogateModel,
   type DistributionFitResult,
   type DistributionFitRun,
   type ModelAssessment,
   type ModelMetadata,
+  type ModelVersion,
   type Report,
   type SurrogateModel,
   promoteSurrogateSchema,
@@ -172,7 +176,10 @@ function token(): string {
 async function reportModelContext(env: Env, modelVersionId: string) {
   return env.DB.prepare(
     `SELECT m.version, m.display_name, m.source_kind, m.created_at,
-            m.parent_version_id, p.id AS project_id, p.name AS project_name
+            m.parent_version_id, p.id AS project_id, p.name AS project_name,
+            (SELECT t.run_id FROM calibration_validations v
+             JOIN analysis_tasks t ON t.id = v.calibration_task_id
+             WHERE v.model_version_id = m.id) AS calibration_run_id
      FROM model_versions m JOIN projects p ON p.id = m.project_id
      WHERE m.id = ?`,
   )
@@ -183,6 +190,7 @@ async function reportModelContext(env: Env, modelVersionId: string) {
       source_kind: "python" | "builder" | "example";
       created_at: string;
       parent_version_id: string | null;
+      calibration_run_id: string | null;
       project_id: string;
       project_name: string;
     }>();
@@ -256,6 +264,14 @@ app.use("/api/v1/*", async (c, next) => {
 app.on(["GET", "POST"], "/api/auth/*", (c) =>
   createAuth(c.env).handler(c.req.raw),
 );
+
+app.on(["GET", "HEAD"], "/", (c) => {
+  if (!c.env.ASSETS) return c.notFound();
+  c.header("Link", '</llms.txt>; rel="alternate"; type="text/plain"');
+  return c.env.ASSETS.fetch(new Request(new URL("/home", c.req.url), c.req.raw));
+});
+
+app.on(["GET", "HEAD"], ["/home", "/home.html"], (c) => c.redirect("/", 308));
 
 app.get("/health", (c) =>
   c.json(
@@ -1207,6 +1223,11 @@ app.post(
     const identity = authenticatedIdentity(c);
     const input = c.req.valid("json");
     const projectId = c.req.param("projectId");
+    if (input.derivation?.type === "calibration_fixed_parameters")
+      return jsonError(
+        c, 422, "calibration_evidence_required",
+        "Save a fitted model from its calibration report to retain validated fit evidence.",
+      );
     const project = await c.env.DB.prepare(
       "SELECT id FROM projects WHERE id = ? AND owner_id = ?",
     )
@@ -1444,6 +1465,181 @@ app.get("/api/v1/model-versions/:modelVersionId/source", async (c) => {
   c.header("Cache-Control", "private, no-store");
   return c.body(definition.source);
 });
+
+app.get("/api/v1/model-versions/:modelVersionId/calibration-validation", async (c) => {
+  const evidence = await c.env.DB.prepare(
+    `SELECT v.evidence_json, v.calibration_task_id, t.run_id, m.source_hash, m.parent_version_id
+     FROM calibration_validations v
+     JOIN model_versions m ON m.id = v.model_version_id
+     JOIN analysis_tasks t ON t.id = v.calibration_task_id
+     JOIN projects p ON p.id = m.project_id
+     WHERE m.id = ? AND p.owner_id = ?`,
+  ).bind(c.req.param("modelVersionId"), authenticatedIdentity(c).ownerId)
+    .first<{
+      evidence_json: string; calibration_task_id: string; run_id: string;
+      source_hash: string; parent_version_id: string;
+    }>();
+  if (!evidence)
+    return jsonError(c, 404, "validation_not_found", "Calibration validation not found.");
+  return c.json({
+    modelVersionId: c.req.param("modelVersionId"),
+    parentModelVersionId: evidence.parent_version_id,
+    sourceHash: evidence.source_hash,
+    calibrationRunId: evidence.run_id,
+    calibrationTaskId: evidence.calibration_task_id,
+    validation: calibrationValidationSchema.parse(JSON.parse(evidence.evidence_json)),
+  });
+});
+
+async function findCalibratedModel(env: Env, ownerId: string, taskId: string, dataHash: string) {
+  const row = await env.DB.prepare(
+    `SELECT v.model_version_id, v.evidence_json FROM calibration_validations v
+     JOIN model_versions m ON m.id = v.model_version_id
+     JOIN projects p ON p.id = m.project_id
+     WHERE v.calibration_task_id = ? AND v.validation_data_sha256 = ? AND p.owner_id = ?`,
+  ).bind(taskId, dataHash, ownerId).first<{ model_version_id: string; evidence_json: string }>();
+  if (!row) return null;
+  const definition = await loadModelDefinition(env, row.model_version_id, ownerId);
+  return definition && {
+    modelVersion: definition.modelVersion,
+    validation: calibrationValidationSchema.parse(JSON.parse(row.evidence_json)),
+  };
+}
+
+app.post(
+  "/api/v1/runs/:runId/calibration/:taskId/fitted-model",
+  zValidator("json", createCalibratedModelSchema, (result, c) => {
+    if (!result.success)
+      return c.json({
+        error: { code: "invalid_holdout", message: "Provide named, finite held-out observations and confirm the operating input law." },
+      }, 422);
+  }),
+  async (c) => {
+    const { ownerId } = authenticatedIdentity(c);
+    const { runId, taskId } = c.req.param();
+    const fit = await c.env.DB.prepare(
+      `SELECT r.model_version_id, t.plugin_version, t.config_json, t.output_targets_json, t.result_json
+       FROM runs r JOIN analysis_tasks t ON t.run_id = r.id
+       JOIN projects p ON p.id = r.project_id
+       WHERE r.id = ? AND t.id = ? AND r.owner_id = ? AND p.owner_id = ?
+         AND r.surrogate_model_id IS NULL AND t.analysis_key = 'calibration_nlls'
+         AND t.status = 'succeeded' AND t.result_json IS NOT NULL`,
+    ).bind(runId, taskId, ownerId, ownerId).first<{
+      model_version_id: string; plugin_version: string; config_json: string;
+      output_targets_json: string; result_json: string;
+    }>();
+    if (!fit)
+      return jsonError(c, 404, "calibration_not_found", "A successful direct calibration was not found for this run.");
+    const definition = await loadModelDefinition(c.env, fit.model_version_id, ownerId);
+    if (!definition)
+      return jsonError(c, 404, "model_not_found", "The source model version was not found.");
+    const input = c.req.valid("json");
+    const result = parseJson<Record<string, unknown>>(fit.result_json, {});
+    if (result.run_id !== runId || result.model_hash !== definition.modelVersion.sourceHash)
+      return jsonError(c, 422, "incompatible_calibration", "The fit evidence does not match this run and source model.");
+
+    const response = await computeFetch(c.env, "/v1/calibration/derive", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        source: definition.source,
+        calibration_task_id: taskId,
+        analysis: {
+          analysis_key: "calibration_nlls",
+          plugin_version: fit.plugin_version,
+          config: JSON.parse(fit.config_json),
+          output_targets: JSON.parse(fit.output_targets_json),
+        },
+        result,
+        held_out: input.heldOut,
+      }),
+    }).catch((error: unknown) => {
+      if (error instanceof ComputeImageUnavailable) throw error;
+      return null;
+    });
+    if (!response || response.status >= 500)
+      return jsonError(c, 503, "compute_unavailable", "The holdout validator is unavailable. Retry shortly.");
+    const body = await response.json() as {
+      source?: string; metadata?: ModelMetadata; assessment?: ModelAssessment;
+      validation?: unknown; error?: { code?: string; message?: string };
+    };
+    if (!response.ok)
+      return jsonError(c, 422, body.error?.code ?? "holdout_failed", body.error?.message ?? "The fitted model could not be validated.");
+    const validated = calibrationValidationSchema.safeParse(body.validation);
+    if (!validated.success || !body.source || !body.metadata || !body.assessment ||
+        body.metadata.source_hash !== await sha256Hex(body.source))
+      return jsonError(c, 502, "invalid_compute_evidence", "The validator returned incomplete fitted-model evidence.");
+
+    const validation: CalibrationValidation = validated.data;
+    const existing = await findCalibratedModel(c.env, ownerId, taskId, validation.data_sha256);
+    if (existing) return c.json(existing);
+    const { metadata, assessment, source } = body;
+    const projectId = definition.project.id;
+    const id = crypto.randomUUID();
+    const timestamp = now();
+    const sourceKey = `models/${ownerId}/${projectId}/${id}.py`;
+    const derivation = {
+      type: "calibration_fixed_parameters",
+      calibrationRunId: runId,
+      calibrationTaskId: taskId,
+      calibrationPluginVersion: fit.plugin_version,
+      fixedParameters: validation.fixed_parameters,
+      sourceOutputIndex: validation.source_output_index,
+      operatingInputs: validation.operating_inputs,
+      userConfirmedOperatingInputs: input.confirmed,
+      holdoutDataSha256: validation.data_sha256,
+      holdoutRows: validation.rows.length,
+      validationSchemaVersion: validation.schema_version,
+    };
+    await c.env.ARTIFACTS.put(sourceKey, source, {
+      httpMetadata: { contentType: "text/x-python; charset=utf-8" },
+      customMetadata: { sha256: metadata.source_hash },
+    });
+    let version: number | undefined;
+    try {
+      const [inserted] = await c.env.DB.batch<{ version: number }>([
+        c.env.DB.prepare(
+          `INSERT INTO model_versions
+           (id, project_id, version, source_kind, display_name, source_key, source_hash,
+            metadata_json, equations_json, assessment_json, parent_version_id, derivation_json, created_at)
+           SELECT ?, ?, COALESCE(MAX(version), 0) + 1, 'python', ?, ?, ?, ?, ?, ?, ?, ?, ?
+           FROM model_versions WHERE project_id = ?
+           RETURNING version`,
+        ).bind(
+          id, projectId, input.displayName, sourceKey, metadata.source_hash,
+          JSON.stringify(metadata), JSON.stringify(metadata.equations ?? []), JSON.stringify(assessment),
+          definition.modelVersion.id, JSON.stringify(derivation), timestamp, projectId,
+        ),
+        c.env.DB.prepare(
+          `INSERT INTO calibration_validations
+           (model_version_id, calibration_task_id, validation_data_sha256, evidence_json)
+           VALUES (?, ?, ?, ?)`,
+        ).bind(id, taskId, validation.data_sha256, JSON.stringify(validation)),
+        c.env.DB.prepare("UPDATE projects SET updated_at = ? WHERE id = ? AND owner_id = ?")
+          .bind(timestamp, projectId, ownerId),
+      ]);
+      version = inserted?.results[0]?.version;
+    } catch (error) {
+      // Check for a committed result before removing this attempt's source.
+      const winner = await findCalibratedModel(c.env, ownerId, taskId, validation.data_sha256);
+      if (winner?.modelVersion.id !== id)
+        await c.env.ARTIFACTS.delete(sourceKey).catch(() => undefined);
+      if (winner) return c.json(winner);
+      throw error;
+    }
+    if (version === undefined) {
+      const persisted = await findCalibratedModel(c.env, ownerId, taskId, validation.data_sha256);
+      if (persisted) return c.json(persisted);
+      throw new Error("The fitted-model version could not be read after persistence.");
+    }
+    const modelVersion: ModelVersion = {
+      id, projectId, version, sourceKind: "python", displayName: input.displayName,
+      sourceHash: metadata.source_hash, metadata, assessment,
+      parentVersionId: definition.modelVersion.id, derivation, createdAt: timestamp,
+    };
+    return c.json({ modelVersion, validation }, 201);
+  },
+);
 
 app.post(
   "/api/v1/model-versions/:modelVersionId/derived-reduction",
@@ -2723,6 +2919,7 @@ async function loadRetainedReport(
       sourceKind: context.source_kind,
       createdAt: context.created_at,
       parentVersionId: context.parent_version_id,
+      ...(ownerId && context.calibration_run_id ? { calibrationRunId: context.calibration_run_id } : {}),
     },
     seed: run.seed,
     accuracyProfile: run.accuracyProfile,
@@ -2738,6 +2935,7 @@ async function loadRetainedReport(
       : null,
     model: metadata ?? ({} as ModelMetadata),
     sections: run.tasks.map((task) => ({
+      ...(ownerId ? { taskId: task.id } : {}),
       key: task.analysisKey,
       status: task.status,
       ...(task.result ? { result: task.result } : {}),

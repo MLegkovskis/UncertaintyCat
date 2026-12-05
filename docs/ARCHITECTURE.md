@@ -111,6 +111,16 @@ surrogation as an ordinary analysis checkbox. Reduced models and promoted surrog
 analysis in their current project or be copied into a newly created project. Surrogate handoff copies both
 the exact source model and the immutable OpenTURNS XML artifact after checking their source hashes.
 
+The calibration handoff starts from a successful direct fit belonging to the signed-in owner.
+`POST /api/v1/runs/:runId/calibration/:taskId/fitted-model` loads the exact fit configuration, versioned
+result and R2 source. The private compute adapter derives the chosen response with OpenTURNS
+`ParametricFunction`, checks its predictions against the retained fit and evaluates separate observations
+with the starting and fitted parameter sets. D1 records the version and a schema-versioned holdout
+record in one batch. An identical task and holdout hash reuses that version. The executable in R2
+contains parameter values and provenance identifiers. Observation rows remain in private D1 evidence.
+The owner can export that record at `GET /api/v1/model-versions/:modelVersionId/calibration-validation`.
+Downstream reports link back to the calibration evidence for the exact fitted version.
+
 Studio model selection is reflected in the URL, so direct links, reload and browser history retain the
 requested object. A cached model list cannot substitute a different model while a newly saved model is
 being fetched. Surrogate evidence is scoped to its source model; model-based candidates, promoted

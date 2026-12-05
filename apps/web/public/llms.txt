@@ -1,0 +1,22 @@
+# UncertaintyCat
+
+> UncertaintyCat is an open-source browser workspace for engineering uncertainty quantification. OpenTURNS computes the numerical results. The workspace retains the model, assumptions, run settings and numerical evidence.
+
+UncertaintyCat supports uncertainty propagation, sensitivity analysis, Morris screening, reliability, nonlinear least-squares calibration, held-out validation, polynomial chaos and Gaussian-process surrogates, and distribution fitting. Optional AI explanations interpret retained evidence.
+
+## Public examples
+
+- [Product overview and illustrated studies](https://uncertaintycat.com/): Complete HTML overview with figures, numerical summaries and methodology links.
+- [Cantilever beam reliability data](https://uncertaintycat.com/showcase/beam-reliability.json): Synthetic 20,000-draw Monte Carlo exceedance curve with an explicit 30 mm limit, assumptions and pointwise binomial confidence intervals.
+- [Exponential calibration data](https://uncertaintycat.com/showcase/exponential-calibration.json): Synthetic nonlinear least-squares fit, separate holdout observations, predictions, residual diagnostics and fitted parameters.
+- [Calibration fit CSV](https://uncertaintycat.com/showcase/calibration-fit.csv): Ten synthetic fitting observations.
+- [Calibration holdout CSV](https://uncertaintycat.com/showcase/calibration-holdout.csv): Eight separate synthetic observations for scoring the fitted model.
+
+## Documentation
+
+- [Repository](https://github.com/MLegkovskis/UncertaintyCat): Build and run the project and find the numerical core, API and web interfaces.
+- [Architecture](https://github.com/MLegkovskis/UncertaintyCat/blob/main/docs/ARCHITECTURE.md): Cloudflare Worker, D1, R2, Queue and private Sandbox boundaries.
+- [Scientific validation](https://github.com/MLegkovskis/UncertaintyCat/blob/main/docs/SCIENTIFIC_VALIDATION.md): Benchmarks and interpretation limits.
+- [OpenTURNS synchronisation](https://github.com/MLegkovskis/UncertaintyCat/blob/main/docs/openturns-sync/README.md): Version pins, scientific evidence and upstream release workflow.
+
+Cloudflare sign-in is required to access models, example source in the application, analysis catalogs, datasets, saved studies and reports, exports, chat, and all computation. The illustrated studies above are static synthetic reference material.

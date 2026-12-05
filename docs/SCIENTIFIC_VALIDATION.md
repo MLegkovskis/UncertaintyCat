@@ -177,6 +177,29 @@ its seed as unrecorded. Recomputing a historical fit produces a new `1.1.0` reco
 8. Refresh the plugin's pinned-source evidence manifest. CI rejects plugin diffs without an independent
    complexity oracle, exact resource boundary, changed Python/browser evidence, and updated sync records.
 
+## Fitted-model handoff
+
+A calibration report may be turned into a one-output executable when at least one operating input
+remains. OpenTURNS `ParametricFunction` freezes the estimated coordinates. The retained inputs use the
+parent distribution's marginal law, including dependence among the retained coordinates. The user
+confirms that operating law. The derived executable must replay the saved fitted predictions within
+`rtol = 1e-9`, `atol = 1e-12` before the app accepts separate holdout observations. It evaluates at most
+250 holdout rows at each of the starting and estimated parameter vectors, with no optimisation.
+
+The holdout report records paired predictions, RMSE, mean absolute error, mean and maximum absolute
+residuals, and counts outside the observed fit ranges or at repeated operating points. An exact match
+of input and output with a training row is rejected. Separate replicates at the same operating point
+can be evaluated and are counted. These checks support review of the supplied holdout; the operator
+determines whether observations are independent and errors meet the study's acceptance criteria.
+Propagation and reliability use fixed fitted parameters and operating-input uncertainty. Parameter
+estimation uncertainty, observation noise and model discrepancy are excluded from downstream runs.
+
+The exponential benchmark checks each held-out prediction against the scalar equation, the propagated
+mean against its analytic uniform-input integral, and the Monte Carlo failure probability against the
+analytic threshold crossing. A separate benchmark checks output selection, unsorted fitted indices
+and preservation of a dependent two-input marginal. The HTTP and Sandbox CLI adapters return the same
+executable and validation evidence.
+
 ## Known validation gaps before a scientific 1.0 release
 
 - broader published benchmark corpus for each plugin and multiple dimensions/distribution families;

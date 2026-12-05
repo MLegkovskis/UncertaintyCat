@@ -14,6 +14,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { api } from "../api";
 import { analysisDisplayName } from "../analysisNames";
+import { CalibrationHandoff } from "../components/CalibrationHandoff";
 import { PythonSource } from "../components/PythonSource";
 import { ResultView } from "../components/ResultView";
 import { StatusBadge } from "../components/Status";
@@ -449,13 +450,16 @@ export function ReportPage({
               {report.project.name} · {report.modelVersion.displayName} v{report.modelVersion.version} · {report.modelVersion.sourceKind}{" "}
               {openTurnsVersions.length > 0 && `· OpenTURNS ${openTurnsVersions.join(", ")} `}· model{" "}
               {report.model.source_hash.slice(0, 12)} ·{" "}
-              {report.model.input_dimension} inputs ·{" "}
-              {report.model.output_dimension} outputs
+              {report.model.input_dimension} {report.model.input_dimension === 1 ? "input" : "inputs"} ·{" "}
+              {report.model.output_dimension} {report.model.output_dimension === 1 ? "output" : "outputs"}
             </p>
             <p className="evidence-source">
               Evidence source: <strong>{report.evidenceSource === "surrogate" ? `explicit promoted ${report.surrogate?.method.toUpperCase()} surrogate` : "direct model"}</strong>
               {report.surrogate ? ` · surrogate ${report.surrogate.id.slice(0, 8)} · plugin ${report.surrogate.pluginVersion}` : ""}
             </p>
+            {report.modelVersion.calibrationRunId && (
+              <p>Fixed fitted parameters · <Link to={`/reports/${report.modelVersion.calibrationRunId}`}>Calibration and held-out evidence</Link></p>
+            )}
           </div>
           <StatusBadge status={report.status} />
         </section>
@@ -538,6 +542,17 @@ export function ReportPage({
             </header>
             {section.result ? (
               <>
+                {!shared && !operator && section.key === "calibration_nlls" && section.taskId && report.evidenceSource === "direct" && (
+                  <CalibrationHandoff
+                    key={section.taskId}
+                    model={report.model}
+                    modelDisplayName={report.modelVersion.displayName}
+                    result={section.result}
+                    runId={report.runId}
+                    taskId={section.taskId}
+                    projectId={report.project.id}
+                  />
+                )}
                 <ResultView result={section.result} />
                 {!shared && !operator && section.key === "morris" && report.evidenceSource === "direct" && report.model.input_dimension > 1 && (
                   <MorrisReduction
