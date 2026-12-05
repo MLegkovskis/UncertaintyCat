@@ -35,7 +35,7 @@ export function QuantileSettings({ config, onChange, maximum }: {
       <SelectSetting label="Quantile action" value={config.plan_only ? "plan" : "estimate"}
         onChange={(event) => onChange({ ...config, plan_only: event.target.value === "plan", sample_size: null })}
         help="Plan sample size to get the OpenTURNS minimum with zero model evaluations.">
-        <option value="estimate">Estimate confidence bounds</option>
+        <option value="estimate">Estimate bounds</option>
         <option value="plan">Plan sample size</option>
       </SelectSetting>
       {!config.plan_only && (
@@ -60,9 +60,9 @@ export function InputDesignSettings({ config, onChange, maximum }: {
         const size = method === "sobol" && !sobolSizes.includes(config.sample_size)
           ? INPUT_DESIGN_DEFAULTS.sample_size : config.sample_size;
         onChange({ method, sample_size: size });
-      }} help="Latin hypercube stratifies each input. Shifted Sobol uses a low-discrepancy sequence.">
-        <option value="lhs">Randomized Latin hypercube</option>
-        <option value="sobol">Randomly shifted Sobol</option>
+      }} help="Randomized Latin hypercube stratifies each input. Shifted Sobol uses a low-discrepancy sequence.">
+        <option value="lhs">Latin hypercube</option>
+        <option value="sobol">Shifted Sobol</option>
       </SelectSetting>
       {config.method === "sobol" ? (
         <SelectSetting label="Design points" value={config.sample_size}

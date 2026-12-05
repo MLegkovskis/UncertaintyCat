@@ -63,8 +63,8 @@ export function ReliabilitySettings({ config, onChange, pilot, subsetReason }: {
       <SelectSetting label="Reliability method" value={config.method}
         onChange={(event) => onChange({ ...config, method: event.target.value as ReliabilityMethod })}
         help="FORM and SORM approximate the event locally. Simulation methods estimate it from samples.">
-        <option value="FORM">FORM · local approximation</option>
-        <option value="SORM">SORM · curvature approximation</option>
+        <option value="FORM">FORM</option>
+        <option value="SORM">SORM</option>
         <option value="MONTE_CARLO">Monte Carlo simulation</option>
         <option value="DIRECTIONAL_SAMPLING">Directional sampling</option>
         <option value="SUBSET_SAMPLING" disabled={Boolean(subsetReason)}>Subset sampling</option>
@@ -72,7 +72,7 @@ export function ReliabilitySettings({ config, onChange, pilot, subsetReason }: {
       <NumberSetting label={directional ? "Maximum directions" : "Maximum evaluations"} min={100} max={cap} step={1}
         value={config.maximum_evaluations}
         onChange={(maximum_evaluations) => onChange({ ...config, maximum_evaluations })}
-        help={`Default ${ANALYSIS_DEFAULTS.reliabilityEvaluations.toLocaleString()}. ${capHelp}`} />
+        help={`Default ${ANALYSIS_DEFAULTS.reliabilityEvaluations.toLocaleString()}. Range 100–${cap.toLocaleString()}. ${capHelp}`} />
       {usesReliabilityPrecision(config.method) && (
         <NumberSetting label="Target relative standard error (%)" min={0} max={100} step="any"
           value={Number((config.target_coefficient_of_variation * 100).toFixed(8))}
@@ -101,8 +101,8 @@ export function TargetHsicSettings({ config, onChange, pilot }: {
     <div className="method-fields">
       <SelectSetting label="Target region" value={config.operator}
         onChange={(event) => onChange({ ...config, operator: event.target.value as TargetHsicConfig["operator"] })}>
-        <option value=">=">Output at or above threshold</option>
-        <option value="<=">Output at or below threshold</option>
+        <option value=">=">At or above threshold</option>
+        <option value="<=">At or below threshold</option>
       </SelectSetting>
       <NumberSetting label="Target threshold" step="any" value={config.threshold}
         onChange={(threshold) => onChange({ ...config, threshold })}
