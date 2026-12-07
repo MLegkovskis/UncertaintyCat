@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.130",
-    "@cloudflare/sandbox": "^0.12.9",
+    "@cloudflare/sandbox": "^1.0.3",
     "@hono/zod-validator": "^0.9.1",
     "@uncertaintycat/contracts": "0.2.0",
     "ai": "^7.0.97",
