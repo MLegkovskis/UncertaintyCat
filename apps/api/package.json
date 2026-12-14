@@ -11,24 +11,24 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.130",
+    "@ai-sdk/openai": "^4.0.133",
     "@cloudflare/sandbox": "^0.12.9",
     "@hono/zod-validator": "^0.9.1",
     "@uncertaintycat/contracts": "0.2.0",
-    "ai": "^7.0.97",
-    "better-auth": "^1.7.7",
+    "ai": "^7.1.4",
+    "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.2",
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.4",
     "hono": "^4.13.16",
     "katex": "0.19.1",
     "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20260911.1",
-    "@types/node": "^26.6.1",
-    "miniflare": "5.20261201.0-beta",
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "@types/node": "^26.6.12",
+    "miniflare": "5.20261208.1",
     "typescript": "^7.0.2",
     "vitest": "^5.0.3",
-    "wrangler": "^4.171.0"
+    "wrangler": "^4.173.1"
   }
 }
